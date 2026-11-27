@@ -558,6 +558,52 @@ static uint32_t do_zset_elem_delete_by_score(zset_meta_info *info,
     return delcnt;
 }
 
+static int adjust_zset_position_range(zset_meta_info *info, int *from_posi, int *to_posi)
+{
+    if (info->ccnt <= 0) return -1; /* out of range */
+
+    if (*from_posi < 0) {
+        *from_posi += info->ccnt;
+    }
+    if (*to_posi < 0) {
+        *to_posi += info->ccnt;
+    }
+
+    if (*from_posi < 0) {
+        if (*to_posi < 0) return -1; /* out of range */
+        *from_posi = 0;
+    } else if (*from_posi >= info->ccnt) {
+        if (*to_posi >= info->ccnt) return -1; /* out of range */
+        *from_posi = info->ccnt-1;
+    }
+    if (*to_posi < 0) {
+        *to_posi = 0;
+    } else if (*to_posi >= info->ccnt) {
+        *to_posi = info->ccnt-1;
+    }
+    return 0;
+}
+
+static uint32_t do_zset_elem_delete_by_position(zset_meta_info *info,
+                                                const uint32_t index, const uint32_t count)
+{
+    zset_delete_ctx delete_ctx = {info, true};
+    uint32_t delcnt;
+    size_t space_decreased = 0;
+
+    if (index == 0 && count >= info->ccnt) { /* delete all */
+        /* delete all elements in the hash tree at once */
+        (void)htree_elem_delete_bulk(&info->htree, 0 /* all */, NULL, &space_decreased);
+        delete_ctx.htree_delete = false;
+    } /* else, hash tree delete is done in delete_post */
+    delcnt = bplus_elem_delete_by_posi(&info->bplus, index, count,
+                                       &delete_ctx, &space_decreased);
+    if (info->stotal > 0 && space_decreased > 0) { /* apply memory space */
+        do_coll_space_decr((coll_meta_info *)info, ITEM_TYPE_ZSET, space_decreased);
+    }
+    return delcnt;
+}
+
 /*
  * ZSET Interface Functions
  */
@@ -753,6 +799,53 @@ ENGINE_ERROR_CODE zset_elem_delete_by_score(const char *key, const uint32_t nkey
                 }
             } else {
                 ret = ENGINE_ELEM_ENOENT;
+            }
+        } while(0);
+        do_item_release(it);
+    }
+    UNLOCK_CACHE();
+
+    PERSISTENCE_ACTION_END(ret);
+    return ret;
+}
+
+ENGINE_ERROR_CODE zset_elem_delete_by_position(const char *key, const uint32_t nkey,
+                                               int from_posi, int to_posi,
+                                               const bool drop_if_empty,
+                                               uint32_t *del_count, bool *dropped,
+                                               const void *cookie)
+{
+    hash_item *it;
+    ENGINE_ERROR_CODE ret;
+    PERSISTENCE_ACTION_BEGIN(cookie, (drop_if_empty ? UPD_ZSET_ELEM_DELETE_DROP
+                                                    : UPD_ZSET_ELEM_DELETE));
+
+    *dropped = false;
+
+    LOCK_CACHE();
+    ret = do_zset_item_find(key, nkey, DONT_UPDATE, &it);
+    if (ret == ENGINE_SUCCESS) { /* it != NULL */
+        int      index;
+        uint32_t count;
+        zset_meta_info *info = (zset_meta_info *)item_get_meta(it);
+        do {
+            if (adjust_zset_position_range(info, &from_posi, &to_posi) != 0) {
+                ret = ENGINE_ELEM_ENOENT; break;
+            }
+            if (from_posi <= to_posi) {
+                index = from_posi;
+                count = to_posi - from_posi + 1;
+            } else {
+                index = to_posi;
+                count = from_posi - to_posi + 1;
+            }
+
+            *del_count = do_zset_elem_delete_by_position(info, index, count);
+            assert(*del_count == count);
+            if (info->ccnt == 0 && drop_if_empty) {
+                assert(info->bplus.root == NULL && info->htree.root == NULL);
+                do_item_unlink(it, ITEM_UNLINK_NORMAL);
+                *dropped = true;
             }
         } while(0);
         do_item_release(it);
