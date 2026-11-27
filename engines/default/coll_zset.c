@@ -549,6 +549,22 @@ static uint32_t do_zset_elem_delete_by_score(zset_meta_info *info,
     return delcnt;
 }
 
+static uint32_t do_zset_elem_delete_by_rank(zset_meta_info *info,
+                                            const uint32_t from_rank, const uint32_t to_rank)
+{
+    zset_delete_ctx delete_ctx = {info, true};
+    uint32_t delcnt;
+    size_t space_decreased = 0;
+
+    /* hash tree delete is done in delete_post */
+    delcnt = bplus_elem_delete_by_posi(&info->bplus, from_rank, (to_rank - from_rank + 1),
+                                       &delete_ctx, &space_decreased);
+    if (info->stotal > 0 && space_decreased > 0) { /* apply memory space */
+        do_coll_space_decr((coll_meta_info *)info, ITEM_TYPE_ZSET, space_decreased);
+    }
+    return delcnt;
+}
+
 /*
  * ZSET Interface Functions
  */
@@ -734,6 +750,56 @@ ENGINE_ERROR_CODE zset_elem_delete_by_score(const char *key, const uint32_t nkey
                 }
             } else {
                 ret = ENGINE_ELEM_ENOENT;
+            }
+        } while(0);
+        do_item_release(it);
+    }
+    UNLOCK_CACHE();
+
+    PERSISTENCE_ACTION_END(ret);
+    return ret;
+}
+
+ENGINE_ERROR_CODE zset_elem_delete_by_rank(const char *key, const uint32_t nkey,
+                                           ENGINE_BTREE_ORDER order,
+                                           uint32_t from_rank, uint32_t to_rank,
+                                           const bool drop_if_empty,
+                                           uint32_t *del_count, bool *dropped,
+                                           const void *cookie)
+{
+    hash_item *it;
+    ENGINE_ERROR_CODE ret;
+    PERSISTENCE_ACTION_BEGIN(cookie, (drop_if_empty ? UPD_ZSET_ELEM_DELETE_DROP
+                                                    : UPD_ZSET_ELEM_DELETE));
+
+    *dropped = false;
+
+    if (from_rank > to_rank) { /* the deletion order does not matter */
+        uint32_t tmp_rank = from_rank;
+        from_rank = to_rank;
+        to_rank = tmp_rank;
+    }
+
+    LOCK_CACHE();
+    ret = do_zset_item_find(key, nkey, DONT_UPDATE, &it);
+    if (ret == ENGINE_SUCCESS) { /* it != NULL */
+        zset_meta_info *info = (zset_meta_info *)item_get_meta(it);
+        do {
+            if (from_rank >= info->ccnt) {
+                ret = ENGINE_ELEM_ENOENT; break;
+            }
+            if (to_rank >= info->ccnt) to_rank = info->ccnt-1;
+            if (order == BTREE_ORDER_DESC) { /* convert to ascending ranks */
+                uint32_t tmp_rank = from_rank;
+                from_rank = info->ccnt - to_rank - 1;
+                to_rank = info->ccnt - tmp_rank - 1;
+            }
+            *del_count = do_zset_elem_delete_by_rank(info, from_rank, to_rank);
+            assert(*del_count == (to_rank - from_rank + 1));
+            if (info->ccnt == 0 && drop_if_empty) {
+                assert(info->bplus.root == NULL && info->htree.root == NULL);
+                do_item_unlink(it, ITEM_UNLINK_NORMAL);
+                *dropped = true;
             }
         } while(0);
         do_item_release(it);
