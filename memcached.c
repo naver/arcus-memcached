@@ -12140,6 +12140,9 @@ static inline int get_position_range_from_str(char *str, uint32_t *from_posi, ui
             return -1;
         *to_posi = *from_posi;
     }
+    /* position is handled as int in the engine */
+    if (*from_posi > INT_MAX) *from_posi = INT_MAX;
+    if (*to_posi   > INT_MAX) *to_posi   = INT_MAX;
     return 0;
 }
 
