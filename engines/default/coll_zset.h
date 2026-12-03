@@ -60,6 +60,13 @@ ENGINE_ERROR_CODE zset_elem_delete_by_rank(const char *key, const uint32_t nkey,
                                            uint32_t *del_count, bool *dropped,
                                            const void *cookie);
 
+ENGINE_ERROR_CODE zset_elem_arithmetic(const char *key, const uint32_t nkey,
+                                       const char *member, const uint32_t nbytes,
+                                       const bool increment, const bool create,
+                                       const double delta, const uint64_t initial,
+                                       const eflag_t *eflagp,
+                                       uint64_t *result, const void *cookie);
+
 uint32_t zset_elem_delete_with_count(zset_meta_info *info, const uint32_t count);
 
 ENGINE_ERROR_CODE item_zset_coll_init(void *engine_ptr);

@@ -43,6 +43,9 @@ MEMCACHED_PUBLIC_API bool mc_isvalidname(const char *str, int len);
 MEMCACHED_PUBLIC_API bool string_pattern_match(const char *text, int text_len,
                                                const char *pattern, int pattern_len);
 
+MEMCACHED_PUBLIC_API uint64_t mc_double_to_u64key(double d);
+MEMCACHED_PUBLIC_API double   mc_u64key_to_double(uint64_t u);
+
 MEMCACHED_PUBLIC_API int64_t getnowdatetime_int(void);
 MEMCACHED_PUBLIC_API int     getnowdate_int(void);
 MEMCACHED_PUBLIC_API int     getnowtime_int(void);

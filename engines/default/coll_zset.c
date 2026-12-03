@@ -26,6 +26,7 @@
 #include <assert.h>
 #include <sched.h>
 #include <inttypes.h>
+#include <math.h>
 
 /* Dummy PERSISTENCE_ACTION Macros */
 #define PERSISTENCE_ACTION_BEGIN(a, b)
@@ -565,6 +566,83 @@ static uint32_t do_zset_elem_delete_by_rank(zset_meta_info *info,
     return delcnt;
 }
 
+static ENGINE_ERROR_CODE do_zset_elem_arithmetic(zset_meta_info *info,
+                                                 const char *member, const uint32_t nbytes,
+                                                 const bool increment, const bool create,
+                                                 const double delta, const uint64_t initial,
+                                                 const eflag_t *eflagp,
+                                                 uint64_t *result)
+{
+    ENGINE_ERROR_CODE ret;
+    htree_prev_info pinfo;
+    zset_elem_item *elem;
+    uint64_t score;
+    double value;
+
+    int hval = genhash_string_hash(member, nbytes);
+    elem = (zset_elem_item *)htree_elem_find(&info->htree, hval, member, nbytes, &pinfo);
+
+    if (elem != NULL) {
+        memcpy(&score, elem->data, sizeof(uint64_t));
+        value = mc_u64key_to_double(score);
+        value = (increment ? value + delta : value - delta);
+        if (isnan(value)) { /* ex) inf + -inf */
+            return ENGINE_EINVAL;
+        }
+        score = mc_double_to_u64key(value);
+
+#ifdef ENABLE_STICKY_ITEM
+        /* Do not check sticky memory limit.
+         * Because, only score can be changed,
+         * so the space difference is negligible.
+         */
+#endif
+        /* the score decides the position: always replace the element */
+        zset_elem_item *new_elem = do_zset_elem_alloc(elem->neflag, elem->nbytes);
+        if (new_elem == NULL) {
+            return ENGINE_ENOMEM;
+        }
+        memcpy(new_elem->data, &score, sizeof(uint64_t));
+        memcpy(new_elem->data + sizeof(uint64_t), elem->data + sizeof(uint64_t),
+               elem->neflag + elem->nbytes);
+        new_elem->hval = elem->hval;
+
+        ret = do_zset_elem_replace(info, &pinfo, new_elem);
+        if (ret != ENGINE_SUCCESS) {
+            do_zset_elem_free(new_elem);
+            return ret;
+        }
+        *result = score;
+        return ENGINE_SUCCESS;
+    }
+
+    if (!create) return ENGINE_ELEM_ENOENT;
+
+    elem = do_zset_elem_alloc((eflagp == NULL || eflagp->len == EFLAG_NULL ? 0 : eflagp->len),
+                              nbytes);
+    if (elem == NULL) {
+        return ENGINE_ENOMEM;
+    }
+
+    memcpy(elem->data, &initial, sizeof(uint64_t));
+    if (eflagp == NULL || eflagp->len == EFLAG_NULL) {
+        memcpy(elem->data + sizeof(uint64_t), member, nbytes);
+    } else {
+        memcpy(elem->data + sizeof(uint64_t), eflagp->val, eflagp->len);
+        memcpy(elem->data + sizeof(uint64_t) + eflagp->len, member, nbytes);
+    }
+    elem->hval = hval;
+
+    ret = do_zset_elem_add(info, &pinfo, elem);
+    if (ret != ENGINE_SUCCESS) {
+        do_zset_elem_free(elem);
+        return ret;
+    }
+
+    *result = initial;
+    return ENGINE_SUCCESS;
+}
+
 /*
  * ZSET Interface Functions
  */
@@ -802,6 +880,31 @@ ENGINE_ERROR_CODE zset_elem_delete_by_rank(const char *key, const uint32_t nkey,
                 *dropped = true;
             }
         } while(0);
+        do_item_release(it);
+    }
+    UNLOCK_CACHE();
+
+    PERSISTENCE_ACTION_END(ret);
+    return ret;
+}
+
+ENGINE_ERROR_CODE zset_elem_arithmetic(const char *key, const uint32_t nkey,
+                                       const char *member, const uint32_t nbytes,
+                                       const bool increment, const bool create,
+                                       const double delta, const uint64_t initial,
+                                       const eflag_t *eflagp,
+                                       uint64_t *result, const void *cookie)
+{
+    hash_item *it;
+    ENGINE_ERROR_CODE ret;
+    PERSISTENCE_ACTION_BEGIN(cookie, UPD_ZSET_ELEM_INSERT);
+
+    LOCK_CACHE();
+    ret = do_zset_item_find(key, nkey, DONT_UPDATE, &it);
+    if (ret == ENGINE_SUCCESS) {
+        zset_meta_info *info = (zset_meta_info *)item_get_meta(it);
+        ret = do_zset_elem_arithmetic(info, member, nbytes, increment, create,
+                                      delta, initial, eflagp, result);
         do_item_release(it);
     }
     UNLOCK_CACHE();

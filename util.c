@@ -203,6 +203,23 @@ void vperror(const char *fmt, ...) {
     perror(buf);
 }
 
+/* Convert a double into a uint64_t that keeps the order of the doubles. */
+uint64_t mc_double_to_u64key(double d) {
+    uint64_t u;
+
+    if (d == 0) d = 0; /* -0 to 0 */
+    memcpy(&u, &d, sizeof(u));
+    return (u & 0x8000000000000000ULL) ? ~u : (u | 0x8000000000000000ULL);
+}
+
+double mc_u64key_to_double(uint64_t u) {
+    double d;
+
+    u = (u & 0x8000000000000000ULL) ? (u & ~0x8000000000000000ULL) : ~u;
+    memcpy(&d, &u, sizeof(d));
+    return d;
+}
+
 #ifndef HAVE_HTONLL
 static uint64_t mc_swap64(uint64_t in) {
 #ifndef WORDS_BIGENDIAN
