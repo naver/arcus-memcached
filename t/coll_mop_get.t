@@ -1,7 +1,7 @@
 #!/usr/bin/perl
 
 use strict;
-use Test::More tests => 23;
+use Test::More tests => 26;
 use FindBin qw($Bin);
 use lib "$Bin/lib";
 use MemcachedTest;
@@ -32,6 +32,10 @@ mop get meky1 11 4
 f3 f7 f1 f5
 mop get mkey1 11 4
 f1 f2 f8 f3
+mop insert mkey3 f1 6 create 11 0 0
+datum1
+mop get mkey3 5 2 drop
+f1 f1
 
 delete mkey1
 =cut
@@ -125,11 +129,20 @@ f2 6 datum2
 f3 6 datum3
 END";
 mem_cmd_is($sock, $cmd, $val, $rst);
+$cmd = "mop insert mkey3 f1 6 create 11 0 0"; $val = "datum1"; $rst = "CREATED_STORED";
+mem_cmd_is($sock, $cmd, $val, $rst);
+$cmd = "mop get mkey3 5 2 drop"; $val = "f1 f1";
+$rst = "VALUE 11 1
+f1 6 datum1
+DELETED_DROPPED";
+mem_cmd_is($sock, $cmd, $val, $rst);
 
 # Finalize
 $cmd = "delete mkey1"; $rst = "DELETED";
 mem_cmd_is($sock, $cmd, "", $rst);
 $cmd = "delete mkey2"; $rst = "DELETED";
+mem_cmd_is($sock, $cmd, "", $rst);
+$cmd = "get mkey3"; $rst = "END";
 mem_cmd_is($sock, $cmd, "", $rst);
 
 # after test

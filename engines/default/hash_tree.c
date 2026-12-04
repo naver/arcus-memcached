@@ -657,6 +657,10 @@ htree_elem_item *htree_elem_delete(htree_meta *htree,
                                    const int hval, const char *key, const int nkey,
                                    size_t *space_decreased)
 {
+    if (htree->root == NULL) {
+        return NULL;
+    }
+
     htree_elem_item *deleted = do_htree_elem_delete(htree, htree->root, hval, key, nkey, space_decreased);
 
     if (deleted != NULL && htree->root->tot_elem_cnt == 0) {
@@ -670,6 +674,10 @@ uint32_t htree_elem_delete_bulk(htree_meta *htree, const uint32_t count,
                                 htree_elem_item **deleted_head,
                                 size_t *space_decreased)
 {
+    if (htree->root == NULL) {
+        return 0;
+    }
+
     int fcnt = do_htree_elem_delete_bulk(htree, htree->root, count, deleted_head, space_decreased);
 
     if (fcnt > 0 && htree->root->tot_elem_cnt == 0) {
@@ -685,6 +693,10 @@ bool htree_elem_get(htree_meta *htree,
                     const bool delete, htree_elem_item **elem_array,
                     size_t *space_decreased)
 {
+    if (htree->root == NULL) {
+        return false;
+    }
+
     bool ret = do_htree_elem_get(htree, htree->root, hval, key, nkey, delete, elem_array, space_decreased);
 
     if (delete) {
@@ -701,6 +713,10 @@ uint32_t htree_elem_get_bulk(htree_meta *htree, const uint32_t count,
                              const bool delete, htree_elem_item **elem_array,
                              size_t *space_decreased)
 {
+    if (htree->root == NULL) {
+        return 0;
+    }
+
     uint32_t fcnt = do_htree_elem_get_bulk(htree, htree->root, count, delete, elem_array, space_decreased);
 
     if (delete) {
@@ -717,6 +733,10 @@ uint32_t htree_elem_get_rand(htree_meta *htree, const uint32_t count,
                              const bool delete, htree_elem_item **elem_array,
                              size_t *space_decreased)
 {
+    if (htree->root == NULL) {
+        return 0;
+    }
+
     uint32_t fcnt = do_htree_elem_get_rand(htree, count, delete, elem_array, space_decreased);
 
     if (delete) {
