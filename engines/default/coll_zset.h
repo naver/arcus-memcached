@@ -31,6 +31,8 @@ zset_elem_item *zset_elem_alloc(const uint32_t neflag, const uint32_t nbytes);
 
 void zset_elem_free(zset_elem_item *elem);
 
+void zset_elem_release(zset_elem_item **elem_array, const int elem_count);
+
 ENGINE_ERROR_CODE zset_elem_insert(const char *key, const uint32_t nkey,
                                    zset_elem_item *elem, const bool replace_if_exist,
                                    ENGINE_UPDATE_COND cond, item_attr *attrp,
@@ -65,6 +67,12 @@ ENGINE_ERROR_CODE zset_elem_arithmetic(const char *key, const uint32_t nkey,
                                        const double delta, const double initial,
                                        const eflag_t *eflagp,
                                        double *result, const void *cookie);
+
+ENGINE_ERROR_CODE zset_elem_get(const char *key, const uint32_t nkey,
+                                const char *member, const uint32_t nbytes,
+                                const bool delete, const bool drop_if_empty,
+                                zset_elem_item **elem, uint32_t *flags, bool *dropped,
+                                const void *cookie);
 
 uint32_t zset_elem_delete_with_count(zset_meta_info *info, const uint32_t count);
 
