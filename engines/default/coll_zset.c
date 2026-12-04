@@ -205,6 +205,16 @@ static void do_zset_elem_free(zset_elem_item *elem)
     do_item_mem_free(elem, ntotal);
 }
 
+static void do_zset_elem_release(zset_elem_item *elem)
+{
+    if (elem->refcount != 0) {
+        elem->refcount--;
+    }
+    if (elem->refcount == 0 && elem->linked == 0) {
+        do_zset_elem_free(elem);
+    }
+}
+
 static int do_zset_score_range_type(const bkey_range *srange)
 {
     if (srange->to_nbkey == BKEY_NULL) {
@@ -643,6 +653,30 @@ static ENGINE_ERROR_CODE do_zset_elem_arithmetic(zset_meta_info *info,
     return ENGINE_SUCCESS;
 }
 
+static ENGINE_ERROR_CODE do_zset_elem_get(zset_meta_info *info,
+                                          const char *member, const uint32_t nbytes,
+                                          const bool delete, zset_elem_item **elem)
+{
+    zset_delete_ctx delete_ctx = {info, false};
+    size_t space_decreased = 0;
+
+    int hval = genhash_string_hash(member, nbytes);
+    if (!htree_elem_get(&info->htree, hval, member, nbytes,
+                        delete, (htree_elem_item **)elem, &space_decreased)) {
+        return ENGINE_ELEM_ENOENT;
+    }
+    if (delete) {
+        uint32_t deleted = bplus_elem_delete(&info->bplus, (*elem)->data, 0,
+                                             member, nbytes, NULL,
+                                             &delete_ctx, NULL, &space_decreased);
+        assert(deleted == 1);
+        if (info->stotal > 0 && space_decreased > 0) { /* apply memory space */
+            do_coll_space_decr((coll_meta_info *)info, ITEM_TYPE_ZSET, space_decreased);
+        }
+    }
+    return ENGINE_SUCCESS;
+}
+
 /*
  * ZSET Interface Functions
  */
@@ -688,6 +722,20 @@ void zset_elem_free(zset_elem_item *elem)
     LOCK_CACHE();
     assert(elem->linked == 0);
     do_zset_elem_free(elem);
+    UNLOCK_CACHE();
+}
+
+void zset_elem_release(zset_elem_item **elem_array, const int elem_count)
+{
+    int cnt = 0;
+    LOCK_CACHE();
+    while (cnt < elem_count) {
+        do_zset_elem_release(elem_array[cnt++]);
+        if ((cnt % 100) == 0 && cnt < elem_count) {
+            UNLOCK_CACHE();
+            LOCK_CACHE();
+        }
+    }
     UNLOCK_CACHE();
 }
 
@@ -910,6 +958,62 @@ ENGINE_ERROR_CODE zset_elem_arithmetic(const char *key, const uint32_t nkey,
     UNLOCK_CACHE();
 
     PERSISTENCE_ACTION_END(ret);
+    return ret;
+}
+
+ENGINE_ERROR_CODE zset_elem_get(const char *key, const uint32_t nkey,
+                                const char *member, const uint32_t nbytes,
+                                const bool delete, const bool drop_if_empty,
+                                struct elems_result *eresult,
+                                const void *cookie)
+{
+    hash_item *it;
+    ENGINE_ERROR_CODE ret;
+    if (delete) {
+        PERSISTENCE_ACTION_BEGIN(cookie, (drop_if_empty ? UPD_ZSET_ELEM_DELETE_DROP
+                                                        : UPD_ZSET_ELEM_DELETE));
+    }
+
+    LOCK_CACHE();
+    ret = do_zset_item_find(key, nkey, DO_UPDATE, &it);
+    if (ret == ENGINE_SUCCESS) {
+        zset_meta_info *info = (zset_meta_info *)item_get_meta(it);
+        do {
+            if ((info->mflags & COLL_META_FLAG_READABLE) == 0) {
+                ret = ENGINE_UNREADABLE; break;
+            }
+            if (info->ccnt == 0) {
+                ret = ENGINE_ELEM_ENOENT; break;
+            }
+            if ((eresult->elem_array = (eitem **)malloc(sizeof(eitem*))) == NULL) {
+                ret = ENGINE_ENOMEM; break;
+            }
+            ret = do_zset_elem_get(info, member, nbytes, delete,
+                                   (zset_elem_item **)eresult->elem_array);
+            if (ret == ENGINE_SUCCESS) {
+                eresult->elem_count = 1;
+                if (info->ccnt == 0 && drop_if_empty) {
+                    assert(delete == true);
+                    assert(info->bplus.root == NULL && info->htree.root == NULL);
+                    do_item_unlink(it, ITEM_UNLINK_NORMAL);
+                    eresult->dropped = true;
+                } else {
+                    eresult->dropped = false;
+                }
+                eresult->flags = it->flags;
+            } else {
+                /* ret == ENGINE_ELEM_ENOENT */
+                free(eresult->elem_array);
+                eresult->elem_array = NULL;
+            }
+        } while (0);
+        do_item_release(it);
+    }
+    UNLOCK_CACHE();
+
+    if (delete) {
+        PERSISTENCE_ACTION_END(ret);
+    }
     return ret;
 }
 
