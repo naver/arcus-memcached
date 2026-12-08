@@ -1064,6 +1064,30 @@ ENGINE_ERROR_CODE zset_elem_rank(const char *key, const uint32_t nkey,
     return ret;
 }
 
+ENGINE_ERROR_CODE zset_elem_count(const char *key, const uint32_t nkey,
+                                  const bkey_range *srange, const eflag_filter *efilter,
+                                  uint32_t *elem_count, uint32_t *opcost)
+{
+    hash_item *it;
+    ENGINE_ERROR_CODE ret;
+    int srtype = do_zset_score_range_type(srange);
+
+    LOCK_CACHE();
+    ret = do_zset_item_find(key, nkey, DO_UPDATE, &it);
+    if (ret == ENGINE_SUCCESS) {
+        zset_meta_info *info = (zset_meta_info *)item_get_meta(it);
+        do {
+            if ((info->mflags & COLL_META_FLAG_READABLE) == 0) {
+                ret = ENGINE_UNREADABLE; break;
+            }
+            *elem_count = bplus_elem_count(&info->bplus, srtype, srange, efilter, opcost);
+        } while (0);
+        do_item_release(it);
+    }
+    UNLOCK_CACHE();
+    return ret;
+}
+
 uint32_t zset_elem_delete_with_count(zset_meta_info *info, const uint32_t count)
 {
     bplus_meta *bplus = &info->bplus;

@@ -80,6 +80,10 @@ ENGINE_ERROR_CODE zset_elem_rank(const char *key, const uint32_t nkey,
                                  ENGINE_BTREE_ORDER order,
                                  uint32_t *rank, uint64_t *score);
 
+ENGINE_ERROR_CODE zset_elem_count(const char *key, const uint32_t nkey,
+                                  const bkey_range *srange, const eflag_filter *efilter,
+                                  uint32_t *elem_count, uint32_t *opcost);
+
 uint32_t zset_elem_delete_with_count(zset_meta_info *info, const uint32_t count);
 
 ENGINE_ERROR_CODE item_zset_coll_init(void *engine_ptr);
