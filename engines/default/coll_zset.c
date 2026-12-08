@@ -677,6 +677,26 @@ static ENGINE_ERROR_CODE do_zset_elem_get(zset_meta_info *info,
     return ENGINE_SUCCESS;
 }
 
+static ENGINE_ERROR_CODE do_zset_elem_rank(zset_meta_info *info,
+                                           const char *member, const uint32_t nbytes,
+                                           ENGINE_BTREE_ORDER order,
+                                           uint32_t *rank, uint64_t *score)
+{
+    zset_elem_item *elem;
+
+    int hval = genhash_string_hash(member, nbytes);
+    elem = (zset_elem_item *)htree_elem_find(&info->htree, hval, member, nbytes, NULL);
+    if (elem == NULL) {
+        return ENGINE_ELEM_ENOENT;
+    }
+
+    int posi = bplus_posi_find(&info->bplus, elem->data, 0, member, nbytes, order);
+    assert(posi >= 0);
+    *rank = (uint32_t)posi;
+    memcpy(score, elem->data, sizeof(uint64_t));
+    return ENGINE_SUCCESS;
+}
+
 /*
  * ZSET Interface Functions
  */
@@ -1014,6 +1034,33 @@ ENGINE_ERROR_CODE zset_elem_get(const char *key, const uint32_t nkey,
     if (delete) {
         PERSISTENCE_ACTION_END(ret);
     }
+    return ret;
+}
+
+ENGINE_ERROR_CODE zset_elem_rank(const char *key, const uint32_t nkey,
+                                 const char *member, const uint32_t nbytes,
+                                 ENGINE_BTREE_ORDER order,
+                                 uint32_t *rank, uint64_t *score)
+{
+    hash_item *it;
+    ENGINE_ERROR_CODE ret;
+
+    LOCK_CACHE();
+    ret = do_zset_item_find(key, nkey, DO_UPDATE, &it);
+    if (ret == ENGINE_SUCCESS) {
+        zset_meta_info *info = (zset_meta_info *)item_get_meta(it);
+        do {
+            if ((info->mflags & COLL_META_FLAG_READABLE) == 0) {
+                ret = ENGINE_UNREADABLE; break;
+            }
+            if (info->ccnt == 0) {
+                ret = ENGINE_ELEM_ENOENT; break;
+            }
+            ret = do_zset_elem_rank(info, member, nbytes, order, rank, score);
+        } while (0);
+        do_item_release(it);
+    }
+    UNLOCK_CACHE();
     return ret;
 }
 
