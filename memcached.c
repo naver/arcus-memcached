@@ -14964,7 +14964,7 @@ static void clock_handler(const int fd, const short which, void *arg)
 
 static void usage(void)
 {
-    printf(PACKAGE " " VERSION "\n");
+    printf(PACKAGE " " VERSION " (Arcus v1 by JaM2in)\n");
     printf("-p <num>      TCP port number to listen on (default: 11211)\n"
            "-U <num>      UDP port number to listen on (default: 11211, 0 is off)\n"
            "-s <file>     UNIX socket path to listen on (disables network support)\n"
@@ -15035,7 +15035,7 @@ static void usage(void)
 
 static void usage_license(void)
 {
-    printf(PACKAGE " " VERSION "\n\n");
+    printf(PACKAGE " " VERSION " (Arcus v1 by JaM2in)\n\n");
     printf(
     "Copyright (c) 2003, Danga Interactive, Inc. <http://www.danga.com/>\n"
     "All rights reserved.\n"
