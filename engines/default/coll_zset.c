@@ -723,6 +723,29 @@ static uint32_t do_zset_elem_get_by_score(zset_meta_info *info,
     return tot_found;
 }
 
+static ENGINE_ERROR_CODE do_zset_elem_get_by_rank(zset_meta_info *info,
+                                                  const uint32_t from_rank, const uint32_t count,
+                                                  const bool forward, const bool delete,
+                                                  zset_elem_item **elem_array,
+                                                  uint32_t *elem_count)
+{
+    zset_delete_ctx delete_ctx = {info, true};
+    size_t space_decreased = 0;
+    ENGINE_ERROR_CODE ret;
+
+    /* hash tree delete is done in delete_post */
+    ret = bplus_elem_get_by_posi(&info->bplus, from_rank, count, forward,
+                                 delete, &delete_ctx,
+                                 (bplus_elem_item **)elem_array, elem_count,
+                                 &space_decreased);
+    if (delete) {
+        if (info->stotal > 0 && space_decreased > 0) { /* apply memory space */
+            do_coll_space_decr((coll_meta_info *)info, ITEM_TYPE_ZSET, space_decreased);
+        }
+    }
+    return ret;
+}
+
 /*
  * ZSET Interface Functions
  */
@@ -1165,6 +1188,82 @@ ENGINE_ERROR_CODE zset_elem_get_by_score(const char *key, const uint32_t nkey,
                 eresult->flags = it->flags;
             } else {
                 ret = ENGINE_ELEM_ENOENT;
+                free(eresult->elem_array);
+                eresult->elem_array = NULL;
+            }
+        } while (0);
+        do_item_release(it);
+    }
+    UNLOCK_CACHE();
+
+    if (delete) {
+        PERSISTENCE_ACTION_END(ret);
+    }
+    return ret;
+}
+
+ENGINE_ERROR_CODE zset_elem_get_by_rank(const char *key, const uint32_t nkey,
+                                        ENGINE_BTREE_ORDER order,
+                                        uint32_t from_rank, uint32_t to_rank,
+                                        const bool delete, const bool drop_if_empty,
+                                        struct elems_result *eresult,
+                                        const void *cookie)
+{
+    hash_item *it;
+    ENGINE_ERROR_CODE ret;
+    if (delete) {
+        PERSISTENCE_ACTION_BEGIN(cookie, (drop_if_empty ? UPD_ZSET_ELEM_DELETE_DROP
+                                                        : UPD_ZSET_ELEM_DELETE));
+    }
+
+    LOCK_CACHE();
+    ret = do_zset_item_find(key, nkey, DO_UPDATE, &it);
+    if (ret == ENGINE_SUCCESS) {
+        uint32_t rqcount;
+        bool     forward;
+        zset_meta_info *info = (zset_meta_info *)item_get_meta(it);
+        do {
+            if ((info->mflags & COLL_META_FLAG_READABLE) == 0) {
+                ret = ENGINE_UNREADABLE; break;
+            }
+            if (info->ccnt == 0) {
+                ret = ENGINE_ELEM_ENOENT; break;
+            }
+            /* adjust from_rank and to_rank considering given order */
+            if (from_rank >= info->ccnt && to_rank >= info->ccnt) {
+                ret = ENGINE_ELEM_ENOENT; break;
+            }
+            if (from_rank >= info->ccnt) from_rank = info->ccnt-1;
+            if (to_rank   >= info->ccnt) to_rank   = info->ccnt-1;
+            if (order == BTREE_ORDER_DESC) {
+                from_rank = info->ccnt - from_rank - 1;
+                to_rank   = info->ccnt - to_rank   - 1;
+            }
+            if (from_rank <= to_rank) {
+                forward = true;
+                rqcount = to_rank - from_rank + 1;
+            } else {
+                forward = false;
+                rqcount = from_rank - to_rank + 1;
+            }
+            if ((eresult->elem_array = (eitem **)malloc(rqcount * sizeof(eitem*))) == NULL) {
+                ret = ENGINE_ENOMEM; break;
+            }
+            ret = do_zset_elem_get_by_rank(info, from_rank, rqcount, forward, delete,
+                                           (zset_elem_item **)eresult->elem_array,
+                                           &eresult->elem_count);
+            if (ret == ENGINE_SUCCESS) {
+                if (info->ccnt == 0 && drop_if_empty) {
+                    assert(delete == true);
+                    assert(info->bplus.root == NULL && info->htree.root == NULL);
+                    do_item_unlink(it, ITEM_UNLINK_NORMAL);
+                    eresult->dropped = true;
+                } else {
+                    eresult->dropped = false;
+                }
+                eresult->flags = it->flags;
+            } else {
+                /* ret == ENGINE_ELEM_ENOENT */
                 free(eresult->elem_array);
                 eresult->elem_array = NULL;
             }

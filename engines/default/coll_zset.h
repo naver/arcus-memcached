@@ -92,6 +92,13 @@ ENGINE_ERROR_CODE zset_elem_get_by_score(const char *key, const uint32_t nkey,
                                          struct elems_result *eresult,
                                          const void *cookie);
 
+ENGINE_ERROR_CODE zset_elem_get_by_rank(const char *key, const uint32_t nkey,
+                                        ENGINE_BTREE_ORDER order,
+                                        uint32_t from_rank, uint32_t to_rank,
+                                        const bool delete, const bool drop_if_empty,
+                                        struct elems_result *eresult,
+                                        const void *cookie);
+
 uint32_t zset_elem_delete_with_count(zset_meta_info *info, const uint32_t count);
 
 ENGINE_ERROR_CODE item_zset_coll_init(void *engine_ptr);
