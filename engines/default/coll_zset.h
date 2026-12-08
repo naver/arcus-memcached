@@ -74,6 +74,11 @@ ENGINE_ERROR_CODE zset_elem_get(const char *key, const uint32_t nkey,
                                 zset_elem_item **elem, uint32_t *flags, bool *dropped,
                                 const void *cookie);
 
+ENGINE_ERROR_CODE zset_elem_position(const char *key, const uint32_t nkey,
+                                     const char *member, const uint32_t nbytes,
+                                     ENGINE_BTREE_ORDER order,
+                                     int *position, double *score);
+
 uint32_t zset_elem_delete_with_count(zset_meta_info *info, const uint32_t count);
 
 ENGINE_ERROR_CODE item_zset_coll_init(void *engine_ptr);
