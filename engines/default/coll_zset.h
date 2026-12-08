@@ -84,6 +84,14 @@ ENGINE_ERROR_CODE zset_elem_count(const char *key, const uint32_t nkey,
                                   const bkey_range *srange, const eflag_filter *efilter,
                                   uint32_t *elem_count, uint32_t *opcost);
 
+ENGINE_ERROR_CODE zset_elem_get_by_score(const char *key, const uint32_t nkey,
+                                         const bkey_range *srange, const eflag_filter *efilter,
+                                         ENGINE_BTREE_ORDER order,
+                                         const uint32_t offset, const uint32_t req_count,
+                                         const bool delete, const bool drop_if_empty,
+                                         struct elems_result *eresult,
+                                         const void *cookie);
+
 uint32_t zset_elem_delete_with_count(zset_meta_info *info, const uint32_t count);
 
 ENGINE_ERROR_CODE item_zset_coll_init(void *engine_ptr);
