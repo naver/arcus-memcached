@@ -697,7 +697,8 @@ ENGINE_ERROR_CODE map_coll_getattr(hash_item *it, item_attr *attrp,
 
     /* check attribute validation */
     for (int i = 0; i < attr_cnt; i++) {
-        if (attr_ids[i] == ATTR_MAXBKEYRANGE || attr_ids[i] == ATTR_TRIMMED) {
+        if (attr_ids[i] == ATTR_MAXBKEYRANGE || attr_ids[i] == ATTR_TRIMMED ||
+            attr_ids[i] == ATTR_MINBKEY || attr_ids[i] == ATTR_MAXBKEY) {
             return ENGINE_EBADATTR;
         }
     }
