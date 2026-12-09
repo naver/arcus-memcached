@@ -110,10 +110,18 @@ uint32_t zset_traverse_next(void *posi, void **elem_array, uint32_t count);
 
 uint32_t zset_elem_delete_with_count(zset_meta_info *info, const uint32_t count);
 
+void zset_elem_get_all(zset_meta_info *info, elems_result_t *eresult);
+
 ENGINE_ERROR_CODE zset_coll_getattr(hash_item *it, item_attr *attrp,
                                     ENGINE_ITEM_ATTR *attr_ids, const uint32_t attr_cnt);
 ENGINE_ERROR_CODE zset_coll_setattr(hash_item *it, item_attr *attrp,
                                     ENGINE_ITEM_ATTR *attr_ids, const uint32_t attr_cnt);
+
+ENGINE_ERROR_CODE zset_apply_item_link(void *engine, const char *key, const uint32_t nkey,
+                                       const void *value, const uint32_t nbytes, item_attr *attrp);
+ENGINE_ERROR_CODE zset_apply_elem_insert(void *engine, hash_item *it,
+                                         const char *score, const uint32_t neflag,
+                                         const uint32_t nbytes);
 
 ENGINE_ERROR_CODE item_zset_coll_init(void *engine_ptr);
 void item_zset_coll_final(void *engine_ptr);
