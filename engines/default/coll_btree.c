@@ -1907,8 +1907,9 @@ ENGINE_ERROR_CODE btree_elem_get_by_posi(const char *key, const uint32_t nkey,
                 ret = ENGINE_ENOMEM; break;
             }
             ret = bplus_elem_get_by_posi(&info->bplus, from_posi, rqcount, forward,
+                                         false, NULL,
                                          (bplus_elem_item **)(eresult->elem_array),
-                                         &(eresult->elem_count));
+                                         &(eresult->elem_count), NULL);
             if (ret == ENGINE_SUCCESS) {
                 eresult->flags = it->flags;
             } else {
