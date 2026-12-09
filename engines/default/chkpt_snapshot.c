@@ -72,7 +72,7 @@ static const char *snapshot_mode_string[] = {
 };
 
 static const char *item_type_string[] = {
-    "K", "L", "S", "M", "B"
+    "K", "L", "S", "M", "B", "Z"
 };
 
 /*
@@ -162,7 +162,7 @@ static int do_snapshot_key_dump(snapshot_st *ss, void **item_array, int item_cou
     int i, ret = 0;
 
     /* format: "<type> <key> <exptime>\n"
-     * - <type>: "K', "L", "S", "M", "B"
+     * - <type>: "K', "L", "S", "M", "B", "Z"
      * - <exptime> : max 20 characters
      */
     needsize = 24; /* except key string */

@@ -1463,6 +1463,19 @@ uint32_t zset_elem_delete_with_count(zset_meta_info *info, const uint32_t count)
     return delcnt;
 }
 
+/* Scan the whole zset with the cache lock acquired.
+ * We only build the table of the current elements.
+ */
+void zset_elem_get_all(zset_meta_info *info, elems_result_t *eresult)
+{
+    assert(eresult->elem_arrsz >= info->ccnt && eresult->elem_count == 0);
+    bplus_elem_posi posi;
+
+    bplus_traverse_init(&info->bplus, &posi);
+    eresult->elem_count = bplus_traverse_next(&posi, eresult->elem_array, info->ccnt);
+    assert(eresult->elem_count == info->ccnt);
+}
+
 ENGINE_ERROR_CODE zset_coll_getattr(hash_item *it, item_attr *attrp,
                                     ENGINE_ITEM_ATTR *attr_ids, const uint32_t attr_cnt)
 {
@@ -1518,6 +1531,91 @@ ENGINE_ERROR_CODE zset_coll_setattr(hash_item *it, item_attr *attrp,
         }
     }
     return ENGINE_SUCCESS;
+}
+
+ENGINE_ERROR_CODE zset_apply_item_link(void *engine, const char *key, const uint32_t nkey,
+                                       const void *value, const uint32_t nbytes, item_attr *attrp)
+{
+    hash_item *old_it;
+    hash_item *new_it;
+    ENGINE_ERROR_CODE ret;
+
+    logger->log(ITEM_APPLY_LOG_LEVEL, NULL, "zset_apply_item_link. key=%.*s nkey=%u\n",
+                PRINT_NKEY(nkey), key, nkey);
+
+    LOCK_CACHE();
+    old_it = do_item_get(key, nkey, DONT_UPDATE);
+    if (old_it) {
+        /* Remove the old item first. */
+        do_item_unlink(old_it, ITEM_UNLINK_NORMAL);
+        do_item_release(old_it);
+    }
+    new_it = do_zset_item_alloc(key, nkey, value, nbytes, attrp);
+    if (new_it) {
+        /* Link the new item into the hash table */
+        ret = do_item_link(new_it);
+        do_item_release(new_it);
+    } else {
+        ret = ENGINE_ENOMEM;
+    }
+    UNLOCK_CACHE();
+
+    if (ret == ENGINE_SUCCESS) {
+        /* The caller wants to know if the old item has been replaced.
+         * This code still indicates success.
+         */
+        if (old_it != NULL) ret = ENGINE_KEY_EEXISTS;
+    } else {
+        logger->log(EXTENSION_LOG_WARNING, NULL,
+                    "zset_apply_item_link failed. key=%.*s nkey=%u code=%d\n",
+                    PRINT_NKEY(nkey), key, nkey, ret);
+    }
+    return ret;
+}
+
+ENGINE_ERROR_CODE zset_apply_elem_insert(void *engine, hash_item *it,
+                                         const char *score, const uint32_t neflag,
+                                         const uint32_t nbytes)
+{
+    const char *key = item_get_key(it);
+    zset_elem_item *elem;
+    ENGINE_ERROR_CODE ret;
+
+    logger->log(ITEM_APPLY_LOG_LEVEL, NULL, "zset_apply_elem_insert. key=%.*s nkey=%u\n",
+                PRINT_NKEY(it->nkey), key, it->nkey);
+
+    LOCK_CACHE();
+    do {
+        if (!item_is_valid(it)) {
+            logger->log(EXTENSION_LOG_WARNING, NULL, "zset_apply_elem_insert failed."
+                        " invalid item.\n");
+            ret = ENGINE_KEY_ENOENT; break;
+        }
+
+        elem = do_zset_elem_alloc(neflag, nbytes);
+        if (elem == NULL) {
+            logger->log(EXTENSION_LOG_WARNING, NULL, "zset_apply_elem_insert failed."
+                        " element alloc failed. neflag=%d nbytes=%d\n", neflag, nbytes);
+            ret = ENGINE_ENOMEM; break;
+        }
+        memcpy(elem->data, score, sizeof(uint64_t) + neflag + nbytes);
+
+        ret = do_zset_elem_insert(it, elem, true /* replace_if_exist */,
+                                  UPDATE_COND_NONE, NULL);
+        if (ret != ENGINE_SUCCESS) {
+            do_zset_elem_free(elem);
+            logger->log(EXTENSION_LOG_WARNING, NULL, "zset_apply_elem_insert failed."
+                        " key=%.*s nkey=%u code=%d\n",
+                        PRINT_NKEY(it->nkey), key, it->nkey, ret);
+        }
+    } while(0);
+
+    if (ret != ENGINE_SUCCESS) { /* Remove inconsistent hash_item */
+        do_item_unlink(it, ITEM_UNLINK_NORMAL);
+    }
+    UNLOCK_CACHE();
+
+    return ret;
 }
 
 /*

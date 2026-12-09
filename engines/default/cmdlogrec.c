@@ -158,6 +158,12 @@ static char *get_updtype_text(uint8_t type)
             return "BT_ELEM_INSERT";
         case UPD_BT_ELEM_DELETE:
             return "BT_ELEM_DELETE";
+        case UPD_ZSET_CREATE:
+            return "ZSET_CREATE";
+        case UPD_ZSET_ELEM_INSERT:
+            return "ZSET_ELEM_INSERT";
+        case UPD_ZSET_ELEM_DELETE:
+            return "ZSET_ELEM_DELETE";
         case UPD_NONE:
             return "NONE";
     }
@@ -177,6 +183,8 @@ static char *get_itemtype_text(uint8_t type)
             return "MAP";
         case ITEM_TYPE_BTREE:
             return "B+TREE";
+        case ITEM_TYPE_ZSET:
+            return "ZSET";
     }
     return "unknown";
 }
@@ -192,6 +200,8 @@ static uint8_t get_it_link_updtype(uint8_t type)
             return UPD_MAP_CREATE;
         case ITEM_TYPE_BTREE:
             return UPD_BT_CREATE;
+        case ITEM_TYPE_ZSET:
+            return UPD_ZSET_CREATE;
     }
     return UPD_STORE;
 }
@@ -335,6 +345,8 @@ static ENGINE_ERROR_CODE lrec_it_link_redo(LogRec *logrec)
                 keyptr += BTREE_REAL_NBKEY(attr.maxbkeyrange.len);
             }
             ret = btree_apply_item_link(engine, keyptr, cm.keylen, (keyptr + cm.keylen), cm.vallen, &attr);
+        } else if (cm.ittype == ITEM_TYPE_ZSET) {
+            ret = zset_apply_item_link(engine, keyptr, cm.keylen, (keyptr + cm.keylen), cm.vallen, &attr);
         }
     }
 
@@ -1293,6 +1305,9 @@ static void lrec_snapshot_elem_link_write(LogRec *logrec, char *bufptr)
     } else if (log->header.updtype == UPD_BT_ELEM_INSERT) {
         /* bkey, <eflag>, value copy */
         memcpy(bufptr + offset, log->valptr, BTREE_REAL_NBKEY(body->nekey) + body->neflag + body->nbytes);
+    } else if (log->header.updtype == UPD_ZSET_ELEM_INSERT) {
+        /* score, <eflag>, member copy */
+        memcpy(bufptr + offset, log->valptr, sizeof(uint64_t) + body->neflag + body->nbytes);
     } else {
         /* value copy */
         memcpy(bufptr + offset, log->valptr, body->nbytes);
@@ -1313,6 +1328,8 @@ static ENGINE_ERROR_CODE lrec_snapshot_elem_link_redo(SnapshotElemLog *log, hash
         ret = map_apply_elem_insert(engine, it, valptr, body->nekey, body->nbytes);
     } else if (IS_BTREE_ITEM(it)) {
         ret = btree_apply_elem_insert(engine, it, valptr, body->nekey, body->neflag, body->nbytes);
+    } else if (IS_ZSET_ITEM(it)) { /* score has a fixed length (no nekey) */
+        ret = zset_apply_elem_insert(engine, it, valptr, body->neflag, body->nbytes);
     }
 
     if (ret != ENGINE_SUCCESS) {
@@ -1350,6 +1367,23 @@ static void lrec_snapshot_elem_link_print(LogRec *logrec)
                 bkeystr, eflagstr, body->nbytes,
                 (body->nbytes-2 <= 250 ? body->nbytes-2 : 250),
                 (valptr + BTREE_REAL_NBKEY(body->nekey) + body->neflag));
+    } else if (log->header.updtype == UPD_ZSET_ELEM_INSERT) {
+        char eflagstr[90];
+        unsigned char *eflagptr = (unsigned char*)(valptr + sizeof(uint64_t));
+        uint64_t score;
+        memcpy(&score, valptr, sizeof(uint64_t));
+        if (log->body.neflag > 0) {
+            lrec_eflag_print(log->body.neflag, eflagptr, eflagstr);
+        } else {
+            sprintf(eflagstr, "NULL");
+        }
+
+        /* nmember >= 0, member has no \r\n */
+        /* <score> [<eflag>] <member> */
+        fprintf(stderr, "[BODY  ] score=%.17g | eflag=%s | nmember=%u | member=%.*s\r\n",
+                mc_u64key_to_double(score), eflagstr, body->nbytes,
+                (body->nbytes <= 250 ? body->nbytes : 250),
+                (valptr + sizeof(uint64_t) + body->neflag));
     } else {
         fprintf(stderr, "[BODY  ] vallen=%u | value=%.*s\r\n",
                 body->nbytes, (body->nbytes-2 <= 250 ? body->nbytes-2 : 250), valptr);
@@ -1609,6 +1643,14 @@ int lrec_construct_snapshot_elem(LogRec *logrec, hash_item *it, void *elem)
         bodylen += body->nbytes + BTREE_REAL_NBKEY(body->nekey) + body->neflag;
         log->valptr = (char*)e->data;
         updtype = UPD_BT_ELEM_INSERT;
+    } else if (IS_ZSET_ITEM(it)) {
+        zset_elem_item *e = (zset_elem_item*)elem;
+        body->nbytes      = e->nbytes;
+        body->neflag      = e->neflag;
+
+        bodylen += sizeof(uint64_t) + body->neflag + body->nbytes;
+        log->valptr = (char*)e->data;
+        updtype = UPD_ZSET_ELEM_INSERT;
     }
 
     log->header.logtype = LOG_SNAPSHOT_ELEM;

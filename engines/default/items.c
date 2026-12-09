@@ -964,6 +964,7 @@ ENGINE_ERROR_CODE coll_elem_get_all(hash_item *it, elems_result_t *eresult, bool
         else if (IS_SET_ITEM(it))   set_elem_get_all((set_meta_info*)info, eresult);
         else if (IS_MAP_ITEM(it))   map_elem_get_all((map_meta_info*)info, eresult);
         else if (IS_BTREE_ITEM(it)) btree_elem_get_all((btree_meta_info*)info, eresult);
+        else if (IS_ZSET_ITEM(it))  zset_elem_get_all((zset_meta_info*)info, eresult);
     } while(0);
     if (lock_hold) UNLOCK_CACHE();
 
@@ -984,6 +985,9 @@ void coll_elem_result_release(elems_result_t *eresult, int type)
            break;
       case ITEM_TYPE_BTREE:
            btree_elem_release((btree_elem_item**)eresult->elem_array, eresult->elem_count);
+           break;
+      case ITEM_TYPE_ZSET:
+           zset_elem_release((zset_elem_item**)eresult->elem_array, eresult->elem_count);
            break;
     }
 }
