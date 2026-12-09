@@ -753,6 +753,8 @@ do_item_getattr(hash_item *it, ENGINE_ITEM_ATTR *attr_ids, const uint32_t attr_c
             ret = map_coll_getattr(it, attr_data, attr_ids, attr_count);
         } else if (attr_data->type == ITEM_TYPE_BTREE) {
             ret = btree_coll_getattr(it, attr_data, attr_ids, attr_count);
+        } else if (attr_data->type == ITEM_TYPE_ZSET) {
+            ret = zset_coll_getattr(it, attr_data, attr_ids, attr_count);
         }
         if (ret != ENGINE_SUCCESS) {
             return ret;
@@ -829,6 +831,8 @@ do_item_setattr(hash_item *it, ENGINE_ITEM_ATTR *attr_ids, const uint32_t attr_c
             ret = map_coll_setattr(it, attr_data, attr_ids, attr_count);
         } else if (IS_BTREE_ITEM(it)) {
             ret = btree_coll_setattr(it, attr_data, attr_ids, attr_count);
+        } else if (IS_ZSET_ITEM(it)) {
+            ret = zset_coll_setattr(it, attr_data, attr_ids, attr_count);
         }
         if (ret != ENGINE_SUCCESS) {
             return ret;

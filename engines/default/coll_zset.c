@@ -1463,6 +1463,63 @@ uint32_t zset_elem_delete_with_count(zset_meta_info *info, const uint32_t count)
     return delcnt;
 }
 
+ENGINE_ERROR_CODE zset_coll_getattr(hash_item *it, item_attr *attrp,
+                                    ENGINE_ITEM_ATTR *attr_ids, const uint32_t attr_cnt)
+{
+    zset_meta_info *info = (zset_meta_info *)item_get_meta(it);
+
+    /* check attribute validation */
+    for (int i = 0; i < attr_cnt; i++) {
+        if (attr_ids[i] == ATTR_MAXBKEYRANGE || attr_ids[i] == ATTR_TRIMMED ||
+            attr_ids[i] == ATTR_MINBKEY || attr_ids[i] == ATTR_MAXBKEY) {
+            return ENGINE_EBADATTR;
+        }
+    }
+
+    /* get collection attributes */
+    attrp->count = info->ccnt;
+    attrp->maxcount = (info->mcnt > 0) ? info->mcnt : (int32_t)config->max_zset_size;
+    attrp->ovflaction = info->ovflact;
+    attrp->readable = ((info->mflags & COLL_META_FLAG_READABLE) != 0) ? 1 : 0;
+    return ENGINE_SUCCESS;
+}
+
+ENGINE_ERROR_CODE zset_coll_setattr(hash_item *it, item_attr *attrp,
+                                    ENGINE_ITEM_ATTR *attr_ids, const uint32_t attr_cnt)
+{
+    zset_meta_info *info = (zset_meta_info *)item_get_meta(it);
+
+    /* check the validity of given attributs */
+    for (int i = 0; i < attr_cnt; i++) {
+        if (attr_ids[i] == ATTR_MAXCOUNT) {
+            attrp->maxcount = do_zset_real_maxcount(attrp->maxcount);
+            if (attrp->maxcount > 0 && attrp->maxcount < info->ccnt) {
+                return ENGINE_EBADVALUE;
+            }
+        } else if (attr_ids[i] == ATTR_OVFLACTION) {
+            if (attrp->ovflaction != OVFL_ERROR) {
+                return ENGINE_EBADVALUE;
+            }
+        } else if (attr_ids[i] == ATTR_READABLE) {
+            if (attrp->readable != 1) {
+                return ENGINE_EBADVALUE;
+            }
+        }
+    }
+
+    /* set the attributes */
+    for (int i = 0; i < attr_cnt; i++) {
+        if (attr_ids[i] == ATTR_MAXCOUNT) {
+            info->mcnt = attrp->maxcount;
+        } else if (attr_ids[i] == ATTR_OVFLACTION) {
+            info->ovflact = attrp->ovflaction;
+        } else if (attr_ids[i] == ATTR_READABLE) {
+            info->mflags |= COLL_META_FLAG_READABLE;
+        }
+    }
+    return ENGINE_SUCCESS;
+}
+
 /*
  * External Functions
  */
