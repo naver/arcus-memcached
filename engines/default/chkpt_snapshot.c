@@ -778,8 +778,7 @@ int chkpt_snapshot_file_apply(const char *filepath)
             last_coll_it = lrec_get_item_if_collection_link((ITLinkLog*)logrec);
         } else if (loghdr->logtype == LOG_SNAPSHOT_ELEM && last_coll_it) {
             assert(IS_COLL_ITEM(last_coll_it));
-            lrec_set_item_in_snapshot_elem((SnapshotElemLog*)logrec, last_coll_it);
-            err = lrec_redo_from_record(logrec);
+            err = lrec_redo_from_snapshot_elem((SnapshotElemLog*)logrec, last_coll_it);
             if (err != ENGINE_SUCCESS) {
                 logger->log(EXTENSION_LOG_WARNING, NULL,
                             "[RECOVERY - SNAPSHOT] warning : snapshot elem log record redo failed.\n");

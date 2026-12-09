@@ -203,7 +203,6 @@ typedef struct _snapshot_elem_log {
     LogHdr           header;
     SnapshotElemData body;
     char             *valptr;
-    hash_item        *it;
 } SnapshotElemLog;
 
 /* List Elem Insert Log Record */
@@ -431,11 +430,11 @@ int lrec_construct_operation_range(LogRec *logrec, bool begin);
 void lrec_write_to_buffer(LogRec *logrec, char *bufptr);
 /* Function to redo from the given log record. */
 ENGINE_ERROR_CODE lrec_redo_from_record(LogRec *logrec);
+/* Function to redo from the given snapshot elem log record into the collection hashitem. */
+ENGINE_ERROR_CODE lrec_redo_from_snapshot_elem(SnapshotElemLog *log, hash_item *it);
 
 /* get collection hashitem having ITLinkLog's key. */
 hash_item *lrec_get_item_if_collection_link(ITLinkLog *log);
-/* set collection hashitem in snapshot elem log record. */
-void lrec_set_item_in_snapshot_elem(SnapshotElemLog *log, hash_item *it);
 int lrec_check_snapshot_done(SnapshotDoneLog *log);
 #endif
 

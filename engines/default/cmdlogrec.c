@@ -1299,21 +1299,20 @@ static void lrec_snapshot_elem_link_write(LogRec *logrec, char *bufptr)
     }
 }
 
-static ENGINE_ERROR_CODE lrec_snapshot_elem_link_redo(LogRec *logrec)
+static ENGINE_ERROR_CODE lrec_snapshot_elem_link_redo(SnapshotElemLog *log, hash_item *it)
 {
     ENGINE_ERROR_CODE ret = ENGINE_FAILED;
-    SnapshotElemLog  *log  = (SnapshotElemLog*)logrec;
     SnapshotElemData *body = &log->body;
     char *valptr = body->data;
 
-    if (IS_LIST_ITEM(log->it)) {
-        ret = list_apply_elem_insert(engine, log->it, -1, -1, valptr, body->nbytes);
-    } else if (IS_SET_ITEM(log->it)) {
-        ret = set_apply_elem_insert(engine, log->it, valptr, body->nbytes);
-    } else if (IS_MAP_ITEM(log->it)) {
-        ret = map_apply_elem_insert(engine, log->it, valptr, body->nekey, body->nbytes);
-    } else if (IS_BTREE_ITEM(log->it)) {
-        ret = btree_apply_elem_insert(engine, log->it, valptr, body->nekey, body->neflag, body->nbytes);
+    if (IS_LIST_ITEM(it)) {
+        ret = list_apply_elem_insert(engine, it, -1, -1, valptr, body->nbytes);
+    } else if (IS_SET_ITEM(it)) {
+        ret = set_apply_elem_insert(engine, it, valptr, body->nbytes);
+    } else if (IS_MAP_ITEM(it)) {
+        ret = map_apply_elem_insert(engine, it, valptr, body->nekey, body->nbytes);
+    } else if (IS_BTREE_ITEM(it)) {
+        ret = btree_apply_elem_insert(engine, it, valptr, body->nekey, body->neflag, body->nbytes);
     }
 
     if (ret != ENGINE_SUCCESS) {
@@ -1398,7 +1397,7 @@ LOGREC_FUNC logrec_func[] = {
     { lrec_bt_elem_delete_logical_write, lrec_bt_elem_delete_logical_redo, lrec_bt_elem_delete_logical_print },
     { lrec_operation_begin_write,        NULL,                             lrec_operation_begin_print },
     { lrec_operation_end_write,          NULL,                             lrec_operation_end_print },
-    { lrec_snapshot_elem_link_write,     lrec_snapshot_elem_link_redo,     lrec_snapshot_elem_link_print },
+    { lrec_snapshot_elem_link_write,     NULL, /* redo by lrec_redo_from_snapshot_elem() */ lrec_snapshot_elem_link_print },
     { lrec_snapshot_done_write,          NULL,                             lrec_snapshot_done_print }
 };
 
@@ -1430,6 +1429,15 @@ ENGINE_ERROR_CODE lrec_redo_from_record(LogRec *logrec)
     }
     /* exist some log records don't need to redo (ex. SnapshotDoneLog). */
     return ENGINE_SUCCESS;
+}
+
+ENGINE_ERROR_CODE lrec_redo_from_snapshot_elem(SnapshotElemLog *log, hash_item *it)
+{
+    assert(it != NULL);
+#ifdef DEBUG_PERSISTENCE_DISK_FORMAT_PRINT
+    logrec_func[log->header.logtype].print((LogRec*)log);
+#endif
+    return lrec_snapshot_elem_link_redo(log, it);
 }
 
 /* Construct Log Record Functions */
@@ -1827,14 +1835,6 @@ hash_item *lrec_get_item_if_collection_link(ITLinkLog *log)
     }
     hash_item *it = item_get(&log->body.data, log->body.cm.keylen);
     return it;
-}
-
-void lrec_set_item_in_snapshot_elem(SnapshotElemLog *log, hash_item *it)
-{
-    assert(it != NULL);
-    if (log->header.logtype == LOG_SNAPSHOT_ELEM) {
-        log->it = it;
-    }
 }
 
 int lrec_check_snapshot_done(SnapshotDoneLog *log)
