@@ -763,7 +763,8 @@ do_item_getattr(hash_item *it, ENGINE_ITEM_ATTR *attr_ids, const uint32_t attr_c
         for (int i = 0; i < attr_count; i++) {
             if (attr_ids[i] == ATTR_COUNT      || attr_ids[i] == ATTR_MAXCOUNT ||
                 attr_ids[i] == ATTR_OVFLACTION || attr_ids[i] == ATTR_READABLE ||
-                attr_ids[i] == ATTR_MAXBKEYRANGE || attr_ids[i] == ATTR_TRIMMED) {
+                attr_ids[i] == ATTR_MAXBKEYRANGE || attr_ids[i] == ATTR_TRIMMED ||
+                attr_ids[i] == ATTR_MINBKEY      || attr_ids[i] == ATTR_MAXBKEY) {
                 return ENGINE_EBADATTR;
             }
         }
