@@ -1661,6 +1661,7 @@ static inline char *get_item_type_str(uint8_t type)
     else if (type == ITEM_TYPE_SET)    return "set";
     else if (type == ITEM_TYPE_MAP)    return "map";
     else if (type == ITEM_TYPE_BTREE)  return "b+tree";
+    else if (type == ITEM_TYPE_ZSET)   return "zset";
     else                               return "unknown";
 }
 
