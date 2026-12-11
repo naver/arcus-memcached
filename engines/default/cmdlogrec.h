@@ -70,7 +70,7 @@ typedef enum {
 /* max log record size */
 #define MAX_LOG_RECORD_SIZE (2 * 1024 * 1024)
 
-/* log record type */
+/* log record type (stored in log files, so append new types at the end) */
 enum log_type {
     LOG_IT_LINK = 0,
     LOG_IT_UNLINK,
@@ -88,7 +88,9 @@ enum log_type {
     LOG_OPERATION_BEGIN,
     LOG_OPERATION_END,
     LOG_SNAPSHOT_ELEM,
-    LOG_SNAPSHOT_DONE
+    LOG_SNAPSHOT_DONE,
+    LOG_ZSET_ELEM_INSERT,
+    LOG_ZSET_ELEM_DELETE
 };
 
 /* update type
@@ -375,6 +377,39 @@ typedef struct _Btree_elem_delete_logical_log {
     eflag_filter        *efilterp;
 } BtreeElemDelLgcLog;
 
+/* Zset Elem Insert Log Record */
+typedef struct _Zset_elem_insert_data {
+    uint16_t keylen;  /* key length */
+    uint8_t  create;  /* create flag */
+    uint8_t  neflag;  /* eflag length */
+    uint32_t mbrlen;  /* member length */
+    char     data[1];
+} ZsetElemInsData;
+
+typedef struct _Zset_elem_insert_log {
+    LogHdr          header;
+    ZsetElemInsData body;
+    char            *keyptr;
+    char            *datptr;
+    lrec_attr_info  *attrp;
+} ZsetElemInsLog;
+
+/* Zset Elem Delete Log Record */
+typedef struct _Zset_elem_delete_data {
+    uint16_t keylen;  /* key length */
+    uint8_t  drop;    /* drop if empty */
+    uint8_t  reserved_8[1];
+    uint32_t mbrlen;  /* member length */
+    char     data[1];
+} ZsetElemDelData;
+
+typedef struct _Zset_elem_delete_log {
+    LogHdr          header;
+    ZsetElemDelData body;
+    char            *keyptr;
+    char            *mbrptr;
+} ZsetElemDelLog;
+
 /* Operation Range Log Record */
 typedef struct _operation_range_log {
     LogHdr header;
@@ -424,6 +459,10 @@ int lrec_construct_btree_elem_delete_logical(LogRec *logrec, hash_item *it,
                                              const bkey_range *bkrange,
                                              const eflag_filter *efilter,
                                              uint32_t offset, uint32_t reqcount, bool drop);
+int lrec_construct_zset_elem_insert(LogRec *logrec, hash_item *it, zset_elem_item *elem,
+                                    bool create, lrec_attr_info *attr);
+int lrec_construct_zset_elem_delete(LogRec *logrec, hash_item *it, zset_elem_item *elem,
+                                    bool drop);
 int lrec_construct_operation_range(LogRec *logrec, bool begin);
 
 /* Function to write the given log record to log buffer */

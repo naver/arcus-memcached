@@ -57,6 +57,12 @@ void CLOG_GE_BTREE_ELEM_DELETE_LOGICAL(btree_meta_info *info,
                                        const eflag_filter *efilter,
                                        uint32_t offset, uint32_t count,
                                        enum elem_delete_cause cause);
+void CLOG_GE_ZSET_ELEM_INSERT(zset_meta_info *info,
+                              zset_elem_item *old_elem,
+                              zset_elem_item *new_elem);
+void CLOG_GE_ZSET_ELEM_DELETE(zset_meta_info *info,
+                              zset_elem_item *elem,
+                              enum elem_delete_cause cause);
 void CLOG_GE_ITEM_SETATTR(hash_item *it,
                           ENGINE_ITEM_ATTR *attr_ids, uint32_t attr_cnt);
 void CLOG_GE_ELEM_DELETE_BEGIN(coll_meta_info *info, uint32_t reqcount,
@@ -116,6 +122,14 @@ void CLOG_GE_ELEM_DELETE_END(coll_meta_info *info,
 #define CLOG_BTREE_ELEM_DELETE_LOGICAL(a,b,c,d,e,f) \
     if (item_clog_enabled) { \
         CLOG_GE_BTREE_ELEM_DELETE_LOGICAL(a,b,c,d,e,f); \
+    }
+#define CLOG_ZSET_ELEM_INSERT(a,b,c) \
+    if (item_clog_enabled) { \
+        CLOG_GE_ZSET_ELEM_INSERT(a,b,c); \
+    }
+#define CLOG_ZSET_ELEM_DELETE(a,b,c) \
+    if (item_clog_enabled) { \
+        CLOG_GE_ZSET_ELEM_DELETE(a,b,c); \
     }
 #define CLOG_ITEM_SETATTR(a,b,c) \
     if (item_clog_enabled) { \

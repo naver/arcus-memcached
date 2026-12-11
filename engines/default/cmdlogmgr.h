@@ -77,6 +77,8 @@ void cmdlog_generate_btree_elem_insert(hash_item *it, btree_elem_item *elem);
 void cmdlog_generate_btree_elem_delete(hash_item *it, btree_elem_item *elem);
 void cmdlog_generate_btree_elem_delete_logical(hash_item *it, const bkey_range *bkrange,
                                                const eflag_filter *efilter, uint32_t offset, uint32_t reqcount);
+void cmdlog_generate_zset_elem_insert(hash_item *it, zset_elem_item *elem);
+void cmdlog_generate_zset_elem_delete(hash_item *it, zset_elem_item *elem);
 void cmdlog_generate_operation_range(bool begin);
 
 void cmdlog_set_chkpt_scan(void *scanp);

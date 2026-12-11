@@ -238,6 +238,39 @@ void CLOG_GE_BTREE_ELEM_DELETE_LOGICAL(btree_meta_info *info,
     }
 }
 
+void CLOG_GE_ZSET_ELEM_INSERT(zset_meta_info *info,
+                              zset_elem_item *old_elem,
+                              zset_elem_item *new_elem)
+{
+    hash_item *it = (hash_item *)COLL_GET_HASH_ITEM(info);
+    if ((it->iflag & ITEM_INTERNAL) == 0)
+    {
+#ifdef ENABLE_PERSISTENCE
+        if (config->use_persistence) {
+            cmdlog_generate_zset_elem_insert(it, new_elem);
+        }
+#endif
+    }
+}
+
+void CLOG_GE_ZSET_ELEM_DELETE(zset_meta_info *info,
+                              zset_elem_item *elem,
+                              enum elem_delete_cause cause)
+{
+    if (cause != ELEM_DELETE_NORMAL) {
+        return;
+    }
+    hash_item *it = (hash_item *)COLL_GET_HASH_ITEM(info);
+    if ((it->iflag & ITEM_INTERNAL) == 0)
+    {
+#ifdef ENABLE_PERSISTENCE
+        if (config->use_persistence) {
+            cmdlog_generate_zset_elem_delete(it, elem);
+        }
+#endif
+    }
+}
+
 void CLOG_GE_ITEM_SETATTR(hash_item *it,
                           ENGINE_ITEM_ATTR *attr_ids, uint32_t attr_cnt)
 {
