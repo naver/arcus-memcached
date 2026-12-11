@@ -1374,6 +1374,21 @@ ENGINE_ERROR_CODE zset_elem_get_rand(const char *key, const uint32_t nkey,
     return ret;
 }
 
+uint32_t zset_elem_ntotal(zset_elem_item *elem)
+{
+    return do_zset_elem_ntotal(elem);
+}
+
+void zset_traverse_init(coll_meta_info *info, void *posi)
+{
+    bplus_traverse_init(&((zset_meta_info *)info)->bplus, posi);
+}
+
+uint32_t zset_traverse_next(void *posi, void **elem_array, uint32_t count)
+{
+    return bplus_traverse_next(posi, elem_array, count);
+}
+
 uint32_t zset_elem_delete_with_count(zset_meta_info *info, const uint32_t count)
 {
     bplus_meta *bplus = &info->bplus;

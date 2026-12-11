@@ -105,6 +105,11 @@ ENGINE_ERROR_CODE zset_elem_get_rand(const char *key, const uint32_t nkey,
                                      struct elems_result *eresult,
                                      const void *cookie);
 
+uint32_t zset_elem_ntotal(zset_elem_item *elem);
+
+void zset_traverse_init(coll_meta_info *info, void *posi);
+uint32_t zset_traverse_next(void *posi, void **elem_array, uint32_t count);
+
 uint32_t zset_elem_delete_with_count(zset_meta_info *info, const uint32_t count);
 
 ENGINE_ERROR_CODE item_zset_coll_init(void *engine_ptr);
