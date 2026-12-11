@@ -50,7 +50,7 @@
 #define MAXIMUM_SCRUB_COUNT 320
 #define DEFAULT_SCRUB_COUNT 96
 
-/* update type */
+/* update type (stored in log files, so append new types at the end) */
 enum upd_type {
     /* key value command */
     UPD_STORE = 0,
@@ -79,13 +79,13 @@ enum upd_type {
     UPD_BT_ELEM_INSERT,
     UPD_BT_ELEM_DELETE,
     UPD_BT_ELEM_DELETE_DROP,
+    /* not command */
+    UPD_NONE,
     /* zset command */
     UPD_ZSET_CREATE,
     UPD_ZSET_ELEM_INSERT,
     UPD_ZSET_ELEM_DELETE,
-    UPD_ZSET_ELEM_DELETE_DROP,
-    /* not command */
-    UPD_NONE
+    UPD_ZSET_ELEM_DELETE_DROP
 };
 
 /* item unlink cause */
