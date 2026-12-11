@@ -152,6 +152,7 @@ elif test "x$enable_sasl" = "xyes"; then
     sasl_found=no
     for sasldir in $trysasldir $prefix "" /usr/local ; do
       LDFLAGS="$saved_LDFLAGS"
+      LIBS="$saved_LIBS -lsasl2"
       CPPFLAGS="$saved_CPPFLAGS"
 
       # Skip the directory if it isn't there.
@@ -177,11 +178,18 @@ elif test "x$enable_sasl" = "xyes"; then
         ac_cv_sasl_dir="(system)"
       fi
 
-      AC_SEARCH_LIBS(sasl_server_init, sasl2, [
+      AC_TRY_LINK([
+        #include <sasl/sasl.h>
+      ],[
+        sasl_server_init(NULL, NULL);
+      ],[
         sasl_found=yes
       ],[
         sasl_found=no
       ])
+      if test $sasl_found = yes ; then
+        break
+      fi
     done
     LIBS="$saved_LIBS"
     LDFLAGS="$saved_LDFLAGS"
