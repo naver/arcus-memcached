@@ -115,6 +115,10 @@ static char *get_logtype_text(uint8_t type)
             return "OPERATION_END";
         case LOG_SNAPSHOT_DONE:
             return "SNAPSHOT_DONE";
+        case LOG_ZSET_ELEM_INSERT:
+            return "ZSET_ELEM_INSERT";
+        case LOG_ZSET_ELEM_DELETE:
+            return "ZSET_ELEM_DELETE";
     }
     return "unknown";
 }
@@ -1265,6 +1269,155 @@ static void lrec_bt_elem_delete_logical_print(LogRec *logrec)
             log->body.offset, log->body.reqcount, fbkeystr, tbkeystr, efilterstr);
 }
 
+/* Zset Element Insert Log Record */
+static void lrec_zset_elem_insert_write(LogRec *logrec, char *bufptr)
+{
+    ZsetElemInsLog *log = (ZsetElemInsLog*)logrec;
+    int offset = sizeof(LogHdr) + offsetof(ZsetElemInsData, data);
+    int datlen = sizeof(uint64_t) + log->body.neflag + log->body.mbrlen;
+
+    memcpy(bufptr, (void*)logrec, offset);
+    /* key copy */
+    memcpy(bufptr + offset, log->keyptr, log->body.keylen);
+    offset += log->body.keylen;
+    /* score | eflag | member copy */
+    memcpy(bufptr + offset, log->datptr, datlen);
+    offset += datlen;
+    /* attribute copy */
+    if (log->body.create) {
+        memcpy(bufptr + offset, log->attrp, sizeof(lrec_attr_info));
+    }
+}
+
+static ENGINE_ERROR_CODE lrec_zset_elem_insert_redo(LogRec *logrec)
+{
+    ENGINE_ERROR_CODE ret;
+    ZsetElemInsLog  *log  = (ZsetElemInsLog*)logrec;
+    ZsetElemInsData *body = &log->body;
+    char *keyptr = body->data;
+    char *datptr = keyptr + body->keylen;
+
+    hash_item *it = item_get(keyptr, body->keylen);
+    if (body->create) {
+        if (it) {
+            logger->log(EXTENSION_LOG_WARNING, NULL, "lrec_zset_elem_insert_redo failed. "
+                                                     "already exist.\n");
+            item_release(it);
+            return ENGINE_KEY_EEXISTS;
+        }
+
+        /* create collection item */
+        item_attr attr;
+        int datlen = sizeof(uint64_t) + body->neflag + body->mbrlen;
+        do_construct_item_attr(datptr + datlen, &attr);
+        if (EXPIRED_REL_EXPTIME(attr.exptime)) {
+            return ENGINE_SUCCESS;
+        }
+        ret = zset_apply_item_link(engine, keyptr, body->keylen, "\r\n", 2, &attr);
+        if (ret != ENGINE_SUCCESS) {
+            logger->log(EXTENSION_LOG_WARNING, NULL, "lrec_zset_elem_insert_redo failed. "
+                                                     "item allocate failed.\n");
+            return ret;
+        }
+        it = item_get(keyptr, body->keylen);
+    }
+
+    if (it) {
+        ret = zset_apply_elem_insert(engine, it, datptr, body->neflag, body->mbrlen);
+        if (ret != ENGINE_SUCCESS) {
+            logger->log(EXTENSION_LOG_WARNING, NULL, "lrec_zset_elem_insert_redo failed.\n");
+        }
+        item_release(it);
+    } else {
+        ret = ENGINE_KEY_ENOENT;
+        logger->log(EXTENSION_LOG_WARNING, NULL, "lrec_zset_elem_insert_redo failed. "
+                    "not found. key=%.*s\n", body->keylen, keyptr);
+    }
+    return ret;
+}
+
+static void lrec_zset_elem_insert_print(LogRec *logrec)
+{
+    ZsetElemInsLog *log = (ZsetElemInsLog*)logrec;
+    char *keyptr = log->body.data;
+    char *scoreptr = keyptr + log->body.keylen;
+    unsigned char *eflagptr = (unsigned char*)(scoreptr + sizeof(uint64_t));
+    char *mbrptr = (char*)(eflagptr + log->body.neflag);
+    char *attrptr = mbrptr + log->body.mbrlen;
+    uint64_t score;
+    memcpy(&score, scoreptr, sizeof(uint64_t));
+
+    char eflagstr[90];
+    char attrstr[180];
+    if (log->body.neflag > 0) {
+        lrec_eflag_print(log->body.neflag, eflagptr, eflagstr);
+    } else {
+        sprintf(eflagstr, "NULL");
+    }
+    if (log->body.create) {
+        lrec_attr_print(attrptr, attrstr);
+    } else {
+        sprintf(attrstr, "NULL");
+    }
+    lrec_header_print(&log->header);
+    /* mbrlen >= 0, mbrstr has no \r\n */
+    /* <key> <score> [<eflag>] [create <attributes>] <member> */
+    fprintf(stderr, "[BODY  ] keylen=%u | keystr=%.*s | "
+            "score=%.17g | eflag=%s | create=%s | mbrlen=%u | mbrstr=%.*s\r\n",
+            log->body.keylen, (log->body.keylen <= 250 ? log->body.keylen : 250), keyptr,
+            mc_u64key_to_double(score), eflagstr, attrstr,
+            log->body.mbrlen, (log->body.mbrlen <= 250 ? log->body.mbrlen : 250), mbrptr);
+}
+
+/* Zset Element Delete Log Record */
+static void lrec_zset_elem_delete_write(LogRec *logrec, char *bufptr)
+{
+    ZsetElemDelLog *log = (ZsetElemDelLog*)logrec;
+    int offset = sizeof(LogHdr) + offsetof(ZsetElemDelData, data);
+
+    memcpy(bufptr, (void*)logrec, offset);
+    /* key copy */
+    memcpy(bufptr + offset, log->keyptr, log->body.keylen);
+    /* member copy */
+    memcpy(bufptr + offset + log->body.keylen, log->mbrptr, log->body.mbrlen);
+}
+
+static ENGINE_ERROR_CODE lrec_zset_elem_delete_redo(LogRec *logrec)
+{
+    ENGINE_ERROR_CODE ret;
+    ZsetElemDelLog  *log  = (ZsetElemDelLog*)logrec;
+    ZsetElemDelData *body = &log->body;
+    char *keyptr = body->data;
+    char *mbrptr = keyptr + body->keylen;
+
+    hash_item *it = item_get(keyptr, body->keylen);
+    if (it) {
+        ret = zset_apply_elem_delete(engine, it, mbrptr, body->mbrlen, body->drop);
+        if (ret != ENGINE_SUCCESS) {
+            logger->log(EXTENSION_LOG_WARNING, NULL, "lrec_zset_elem_delete_redo failed.\n");
+        }
+        item_release(it);
+    } else {
+        ret = ENGINE_KEY_ENOENT;
+        logger->log(EXTENSION_LOG_WARNING, NULL, "lrec_zset_elem_delete_redo failed. "
+                    "not found. key=%.*s\n", body->keylen, keyptr);
+    }
+    return ret;
+}
+
+static void lrec_zset_elem_delete_print(LogRec *logrec)
+{
+    ZsetElemDelLog *log = (ZsetElemDelLog*)logrec;
+    char *keyptr = log->body.data;
+    char *mbrptr = keyptr + log->body.keylen;
+
+    lrec_header_print(&log->header);
+    fprintf(stderr, "[BODY  ] keylen=%u | keystr=%.*s | mbrlen=%u | mbrstr=%.*s | drop=%s\r\n",
+            log->body.keylen, (log->body.keylen <= 250 ? log->body.keylen : 250), keyptr,
+            log->body.mbrlen, (log->body.mbrlen <= 250 ? log->body.mbrlen : 250), mbrptr,
+            (log->body.drop ? "true" : "false"));
+}
+
 /* Operation Begin Log Record */
 static void lrec_operation_begin_write(LogRec *logrec, char *bufptr)
 {
@@ -1415,6 +1568,7 @@ typedef struct _logrec_func {
     void (*print)(LogRec *logrec);
 } LOGREC_FUNC;
 
+/* in the same order as enum log_type */
 LOGREC_FUNC logrec_func[] = {
     { lrec_it_link_write,                lrec_it_link_redo,                lrec_it_link_print },
     { lrec_it_unlink_write,              lrec_it_unlink_redo,              lrec_it_unlink_print },
@@ -1432,7 +1586,9 @@ LOGREC_FUNC logrec_func[] = {
     { lrec_operation_begin_write,        NULL,                             lrec_operation_begin_print },
     { lrec_operation_end_write,          NULL,                             lrec_operation_end_print },
     { lrec_snapshot_elem_link_write,     NULL, /* redo by lrec_redo_from_snapshot_elem() */ lrec_snapshot_elem_link_print },
-    { lrec_snapshot_done_write,          NULL,                             lrec_snapshot_done_print }
+    { lrec_snapshot_done_write,          NULL,                             lrec_snapshot_done_print },
+    { lrec_zset_elem_insert_write,       lrec_zset_elem_insert_redo,       lrec_zset_elem_insert_print },
+    { lrec_zset_elem_delete_write,       lrec_zset_elem_delete_redo,       lrec_zset_elem_delete_print }
 };
 
 /* external function */
@@ -1857,6 +2013,46 @@ int lrec_construct_btree_elem_delete_logical(LogRec *logrec, hash_item *it,
                             + log->body.keylen
                             + real_from_nbkey + (real_to_nbkey == BKEY_NULL ? 0 : real_to_nbkey)
                             + log->body.nbitwval + (log->body.compvcnt*log->body.ncompval));
+    return log->header.body_length+sizeof(LogHdr);
+}
+
+int lrec_construct_zset_elem_insert(LogRec *logrec, hash_item *it, zset_elem_item *elem,
+                                    bool create, lrec_attr_info *attr)
+{
+    ZsetElemInsLog *log = (ZsetElemInsLog*)logrec;
+    log->keyptr = (char*)item_get_key(it);
+    log->datptr = (char*)elem->data;
+    log->body.keylen = it->nkey;
+    log->body.neflag = elem->neflag;
+    log->body.mbrlen = elem->nbytes;
+    log->body.create = create;
+    if (log->body.create) {
+        do_construct_lrec_attr(it, attr);
+        log->attrp = attr;
+    }
+
+    log->header.logtype = LOG_ZSET_ELEM_INSERT;
+    log->header.updtype = UPD_ZSET_ELEM_INSERT;
+    log->header.body_length = GET_8_ALIGN_SIZE(offsetof(ZsetElemInsData, data) + log->body.keylen
+                              + sizeof(uint64_t) + log->body.neflag + log->body.mbrlen)
+                              + (log->body.create ? sizeof(lrec_attr_info) : 0);
+    return log->header.body_length+sizeof(LogHdr);
+}
+
+int lrec_construct_zset_elem_delete(LogRec *logrec, hash_item *it, zset_elem_item *elem,
+                                    bool drop)
+{
+    ZsetElemDelLog *log = (ZsetElemDelLog*)logrec;
+    log->keyptr = (char*)item_get_key(it);
+    log->mbrptr = (char*)elem->data + sizeof(uint64_t) + elem->neflag;
+    log->body.keylen = it->nkey;
+    log->body.drop   = drop;
+    log->body.mbrlen = elem->nbytes;
+
+    log->header.logtype = LOG_ZSET_ELEM_DELETE;
+    log->header.updtype = UPD_ZSET_ELEM_DELETE;
+    log->header.body_length = GET_8_ALIGN_SIZE(offsetof(ZsetElemDelData, data) +
+                                               log->body.keylen + log->body.mbrlen);
     return log->header.body_length+sizeof(LogHdr);
 }
 

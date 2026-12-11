@@ -122,6 +122,9 @@ ENGINE_ERROR_CODE zset_apply_item_link(void *engine, const char *key, const uint
 ENGINE_ERROR_CODE zset_apply_elem_insert(void *engine, hash_item *it,
                                          const char *score, const uint32_t neflag,
                                          const uint32_t nbytes);
+ENGINE_ERROR_CODE zset_apply_elem_delete(void *engine, hash_item *it,
+                                         const char *member, const uint32_t nbytes,
+                                         const bool drop_if_empty);
 
 ENGINE_ERROR_CODE item_zset_coll_init(void *engine_ptr);
 void item_zset_coll_final(void *engine_ptr);

@@ -41,13 +41,16 @@ static bool gen_logical_btree_delete_log=false; // btree generate logical delete
 
 #define IS_UPD_ELEM_INSERT(updtype)                                           \
     ((updtype) == UPD_LIST_ELEM_INSERT || (updtype) == UPD_SET_ELEM_INSERT || \
-     (updtype) == UPD_MAP_ELEM_INSERT  || (updtype) == UPD_BT_ELEM_INSERT)
+     (updtype) == UPD_MAP_ELEM_INSERT  || (updtype) == UPD_BT_ELEM_INSERT  || \
+     (updtype) == UPD_ZSET_ELEM_INSERT)
 #define IS_UPD_ELEM_DELETE(updtype)                                           \
     ((updtype) == UPD_LIST_ELEM_DELETE || (updtype) == UPD_SET_ELEM_DELETE || \
-     (updtype) == UPD_MAP_ELEM_DELETE  || (updtype) == UPD_BT_ELEM_DELETE)
+     (updtype) == UPD_MAP_ELEM_DELETE  || (updtype) == UPD_BT_ELEM_DELETE  || \
+     (updtype) == UPD_ZSET_ELEM_DELETE)
 #define IS_UPD_ELEM_DELETE_DROP(updtype)                                                \
     ((updtype) == UPD_LIST_ELEM_DELETE_DROP || (updtype) == UPD_SET_ELEM_DELETE_DROP || \
-     (updtype) == UPD_MAP_ELEM_DELETE_DROP  || (updtype) == UPD_BT_ELEM_DELETE_DROP)
+     (updtype) == UPD_MAP_ELEM_DELETE_DROP  || (updtype) == UPD_BT_ELEM_DELETE_DROP  || \
+     (updtype) == UPD_ZSET_ELEM_DELETE_DROP)
 
 typedef struct _group_commit {
     pthread_mutex_t   lock;       /* group commit mutex */
@@ -674,6 +677,26 @@ void cmdlog_generate_btree_elem_delete_logical(hash_item *it,
                                                        offset, reqcount, drop);
         cmdlog_buff_write((LogRec*)&log, waiter, NEED_DUAL_WRITE(it));
     }
+}
+
+void cmdlog_generate_zset_elem_insert(hash_item *it, zset_elem_item *elem)
+{
+    ZsetElemInsLog log;
+    lrec_attr_info attr;
+    log_waiter_t *waiter = cmdlog_get_my_waiter();
+    bool create = waiter->elem_insert_with_create;
+    waiter->elem_insert_with_create = false;
+    (void)lrec_construct_zset_elem_insert((LogRec*)&log, it, elem, create, &attr);
+    cmdlog_buff_write((LogRec*)&log, waiter, NEED_DUAL_WRITE(it));
+}
+
+void cmdlog_generate_zset_elem_delete(hash_item *it, zset_elem_item *elem)
+{
+    ZsetElemDelLog log;
+    log_waiter_t *waiter = cmdlog_get_my_waiter();
+    bool drop = waiter->elem_delete_with_drop;
+    (void)lrec_construct_zset_elem_delete((LogRec*)&log, it, elem, drop);
+    cmdlog_buff_write((LogRec*)&log, waiter, NEED_DUAL_WRITE(it));
 }
 
 void cmdlog_generate_operation_range(bool begin)
