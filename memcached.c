@@ -457,7 +457,6 @@ static int add_msghdr(conn *c)
 static bool parse_binding_protocol(const char *protstr)
 {
     if (strcmp(protstr, "ascii") == 0) settings.binding_protocol = ascii_prot;
-    else if (strcmp(protstr, "binary") == 0) settings.binding_protocol = binary_prot;
     else if (strcmp(protstr, "auto") == 0) settings.binding_protocol = negotiating_prot;
     else return false;
     return true;
@@ -13902,10 +13901,13 @@ static int try_read_command(conn *c)
 
     if (c->protocol == negotiating_prot || c->transport == udp_transport)  {
         if ((unsigned char)c->rbuf[0] == (unsigned char)PROTOCOL_BINARY_REQ) {
-            c->protocol = binary_prot;
-        } else {
-            c->protocol = ascii_prot;
+            mc_logger->log(EXTENSION_LOG_WARNING, c,
+                    "%d: Binary protocol is not supported. Closing connection.\n",
+                    c->sfd);
+            conn_set_state(c, conn_closing);
+            return 1;
         }
+        c->protocol = ascii_prot;
 
         if (settings.verbose > 1) {
             mc_logger->log(EXTENSION_LOG_DEBUG, c,
@@ -15009,7 +15011,7 @@ static void usage(void)
            "              starvation (default: 20)\n");
     printf("-C            Disable use of CAS\n");
     printf("-b            Set the backlog queue limit (default: 1024)\n");
-    printf("-B            Binding protocol - one of ascii, binary, or auto (default)\n");
+    printf("-B            Binding protocol - one of ascii or auto (default)\n");
     printf("-I            Override the size of each slab page. Adjusts max item size\n"
            "              (default: 1mb, min: 1k, max: 128m)\n");
     printf("-E <engine>   Engine to load, must be given (for example, -E .libs/default_engine.so)\n");
@@ -16032,7 +16034,7 @@ int main (int argc, char **argv)
             if (!parse_binding_protocol(optarg)) {
                 mc_logger->log(EXTENSION_LOG_WARNING, NULL,
                         "Invalid value for binding protocol: %s\n"
-                        " -- should be one of auto, binary, or ascii\n", optarg);
+                        " -- should be one of auto or ascii\n", optarg);
                 exit(EXIT_FAILURE);
             }
             break;

@@ -8,7 +8,8 @@ use warnings;
 #use Test::More tests => 4366;
 # The number is invariant from stats modification.
 # Refer to _handle_single_response subroutine.
-use Test::More tests => 1035;
+#use Test::More tests => 1035;
+use Test::More skip_all => "binary protocol is not supported";
 ######################################
 use FindBin qw($Bin);
 use lib "$Bin/lib";
