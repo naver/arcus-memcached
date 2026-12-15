@@ -27,6 +27,17 @@
  */
 static bool bplus_position_debug = false;
 
+/* Compare element values of the same bkey. A value can be empty. */
+static inline int VALUE_COMP(const void *v1, const uint32_t nv1,
+                             const void *v2, const uint32_t nv2)
+{
+    int comp = memcmp(v1, v2, (nv1 < nv2 ? nv1 : nv2));
+    if (comp == 0 && nv1 != nv2) {
+        comp = (nv1 < nv2 ? -1 : 1);
+    }
+    return comp;
+}
+
 static inline bplus_indx_node *do_bplus_get_first_leaf(bplus_indx_node *node,
                                                        bplus_elem_posi *path)
 {
@@ -250,8 +261,7 @@ static bplus_indx_node *do_bplus_find_exact_leaf(bplus_meta *bplus,
 
                 uint32_t sep_nvalue;
                 const void *sep_value = ops->get_value(elem, &sep_nvalue);
-                comp = BINARY_COMP((const unsigned char *)value, nvalue,
-                                   (const unsigned char *)sep_value, sep_nvalue);
+                comp = VALUE_COMP(value, nvalue, sep_value, sep_nvalue);
                 if (comp == 0) break;
             }
             if (comp <  0) right = mid-1;
@@ -330,8 +340,7 @@ static void do_bplus_consistency_check(bplus_meta *bplus,
                         uint32_t p_nvalue, c_nvalue;
                         const void *p_value = ops->get_value(p_elem, &p_nvalue);
                         const void *c_value = ops->get_value(c_elem, &c_nvalue);
-                        comp = BINARY_COMP((const unsigned char *)p_value, p_nvalue,
-                                           (const unsigned char *)c_value, c_nvalue);
+                        comp = VALUE_COMP(p_value, p_nvalue, c_value, c_nvalue);
                     }
                     assert(comp < 0);
                 }
@@ -350,8 +359,7 @@ static void do_bplus_consistency_check(bplus_meta *bplus,
                     uint32_t p_nvalue, c_nvalue;
                     const void *p_value = ops->get_value(p_elem, &p_nvalue);
                     const void *c_value = ops->get_value(c_elem, &c_nvalue);
-                    comp = BINARY_COMP((const unsigned char *)p_value, p_nvalue,
-                                       (const unsigned char *)c_value, c_nvalue);
+                    comp = VALUE_COMP(p_value, p_nvalue, c_value, c_nvalue);
                 }
                 assert(comp < 0);
             }
@@ -1068,8 +1076,7 @@ bplus_elem_item *bplus_elem_find(bplus_meta *bplus,
         if (comp == 0 && bplus->duplicate_bkeys) {
             uint32_t envalue;
             const void *evalue = ops->get_value(elem, &envalue);
-            comp = BINARY_COMP((const unsigned char *)value, nvalue,
-                               (const unsigned char *)evalue, envalue);
+            comp = VALUE_COMP(value, nvalue, evalue, envalue);
         }
         if (comp == 0) break;
         if (comp <  0) right = mid-1;
