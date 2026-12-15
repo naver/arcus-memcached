@@ -1,7 +1,8 @@
 #!/usr/bin/perl
 
 use strict;
-use Test::More tests => 1;
+#use Test::More tests => 1;
+use Test::More skip_all => "binary protocol is not supported";
 use FindBin qw($Bin);
 use lib "$Bin/lib";
 use MemcachedTest;

@@ -2137,6 +2137,11 @@ int main(int argc, char **argv)
         /* the test program shouldn't run longer than 10 minutes... */
         alarm(600);
 #endif
+        if (strncmp(testcases[ii].description, "binary_", 7) == 0 ||
+            strcmp(testcases[ii].description, "issue_101") == 0) {
+            fprintf(stdout, "ok # SKIP %d - %s\n", ii + 1, testcases[ii].description);
+            continue;
+        }
         enum test_return ret = testcases[ii].function();
         if (ret == TEST_SKIP) {
             fprintf(stdout, "ok # SKIP %d - %s\n", ii + 1, testcases[ii].description);

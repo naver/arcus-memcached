@@ -48,11 +48,10 @@ foreach my $val ('auto', 'ascii') {
     is($@, '', "$val works");
 }
 
-# For the binary test, we just verify it starts since we don't have an easy bin client.
 eval {
     $server = get_memcached($engine, "-B binary");
 };
-is($@, '', "binary works");
+ok($@, "Died with -B binary");
 
 eval {
     $server = get_memcached($engine, "-vv -B auto");
@@ -65,11 +64,10 @@ eval {
 is($@, '', "ascii works");
 
 
-# For the binary test, we just verify it starts since we don't have an easy bin client.
 eval {
     $server = get_memcached($engine, "-vv -B binary");
 };
-is($@, '', "binary works");
+ok($@, "Died with -B binary");
 
 
 # Should blow up with something invalid.

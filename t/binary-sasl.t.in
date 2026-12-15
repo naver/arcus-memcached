@@ -24,7 +24,8 @@ else {
     $ENV{'ISASL_PWFILE'} = $sasldb;
 }
 
-use Test::More;
+#use Test::More;
+use Test::More skip_all => "binary protocol is not supported";
 
 if (supports_sasl()) {
     if ($saslpasswd2 eq '') {

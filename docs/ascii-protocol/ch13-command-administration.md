@@ -407,7 +407,7 @@ END
 | reqs_per_event     | io 이벤트에서 처리할 수 있는 최대 io 연산 수                 |
 | cas_enabled        | cas 연산 허용 여부                                           |
 | tcp_backlog        | tcp의 backlog 큐 크기                                        |
-| binding_protocol   | 사용중인 프로토콜. ASCII, binary, auto(negotiating) 세 가지임 |
+| binding_protocol   | 사용중인 프로토콜. ASCII, auto(negotiating) 두 가지임 |
 | auth_enabled_sasl  | sasl 인증 사용 여부                                          |
 | auth_sasl_engine   | sasl 인증에 사용할 엔진                                      |
 | auth_required_sasl | sasl 인증 필수 여부                                          |

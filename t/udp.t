@@ -59,14 +59,17 @@ for my $offt (1, 1, 2) {
 
 # op tests
 for my $prot (::IS_ASCII,::IS_BINARY) {
-    udp_set_test($prot,45,"aval$prot","1",0,0);
-    udp_set_test($prot,45,"bval$prot","abcd" x 1024,0,0);
-    udp_get_test($prot,45,"aval$prot","1",::ENTRY_EXISTS);
-    udp_get_test($prot,45,"404$prot","1",::ENTRY_MISSING);
-    udp_get_test($prot,45,"bval$prot","abcd" x 1024,::ENTRY_EXISTS);
-    udp_incr_decr_test($prot,45,"aval$prot","1","incr",1);
-    udp_incr_decr_test($prot,45,"aval$prot","1","decr",2);
-    udp_delete_test($prot,45,"aval$prot");
+    SKIP: {
+        skip "binary protocol is not supported", 22 if $prot == ::IS_BINARY;
+        udp_set_test($prot,45,"aval$prot","1",0,0);
+        udp_set_test($prot,45,"bval$prot","abcd" x 1024,0,0);
+        udp_get_test($prot,45,"aval$prot","1",::ENTRY_EXISTS);
+        udp_get_test($prot,45,"404$prot","1",::ENTRY_MISSING);
+        udp_get_test($prot,45,"bval$prot","abcd" x 1024,::ENTRY_EXISTS);
+        udp_incr_decr_test($prot,45,"aval$prot","1","incr",1);
+        udp_incr_decr_test($prot,45,"aval$prot","1","decr",2);
+        udp_delete_test($prot,45,"aval$prot");
+    }
 }
 
 # after test
