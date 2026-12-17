@@ -29,7 +29,6 @@
 | `-t <num>` | number of threads to use | 4 |  |
 | `-R` | Maximum number of requests per event, limits the number of requests process for a given connection to prevent starvation | 20 |  |
 | `-b` | Set the backlog queue limit | 1024 |  |
-| `-B` | Binding protocol - one of ascii or auto | auto |  |
 | `-e` | engine_config 옵션, `<key>=<value>;<key>=<value>` 형태로 직접 지정하거나, `config_file=</path>`로 파일 지정 가능 |  |  |
 
 ## engine config 관련 옵션
