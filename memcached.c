@@ -454,14 +454,6 @@ static int add_msghdr(conn *c)
     return 0;
 }
 
-static bool parse_binding_protocol(const char *protstr)
-{
-    if (strcmp(protstr, "ascii") == 0) settings.binding_protocol = ascii_prot;
-    else if (strcmp(protstr, "auto") == 0) settings.binding_protocol = negotiating_prot;
-    else return false;
-    return true;
-}
-
 static const char *prot_text(enum protocol prot)
 {
     if (prot == ascii_prot) return "ascii";
@@ -15011,7 +15003,6 @@ static void usage(void)
            "              starvation (default: 20)\n");
     printf("-C            Disable use of CAS\n");
     printf("-b            Set the backlog queue limit (default: 1024)\n");
-    printf("-B            Binding protocol - one of ascii or auto (default)\n");
     printf("-I            Override the size of each slab page. Adjusts max item size\n"
            "              (default: 1mb, min: 1k, max: 128m)\n");
     printf("-E <engine>   Engine to load, must be given (for example, -E .libs/default_engine.so)\n");
@@ -15809,7 +15800,6 @@ static int load_config_file(const char *path)
         { .key = "threads",          .datatype = DT_UINT32,   .value.dt_uint32   = (uint32_t*)&settings.num_threads },
         { .key = "reqs_per_event",   .datatype = DT_UINT32,   .value.dt_uint32   = (uint32_t*)&settings.reqs_per_event },
         { .key = "backlog",          .datatype = DT_UINT32,   .value.dt_uint32   = (uint32_t*)&settings.backlog },
-        { .key = "protocol",         .datatype = DT_CALLBACK, .value.dt_callback = (bool(*)(char*))parse_binding_protocol },
         { .key = "engine_config",    .datatype = DT_STRING,   .value.dt_string   = &settings.engine_config },
         { .key = "engine_path",      .datatype = DT_STRING,   .value.dt_string   = &settings.engine_path },
         { .key = "eviction",         .datatype = DT_BOOL,     .value.dt_bool     = &settings.evict_to_free },
@@ -15918,7 +15908,6 @@ int main (int argc, char **argv)
           "R:"  /* max requests per event */
           "C"   /* Disable use of CAS */
           "b:"  /* backlog queue limit */
-          "B:"  /* Binding protocol */
           "I:"  /* Max item size */
           "S"   /* Sasl ON */
           "E:"  /* Engine to load */
@@ -16029,14 +16018,6 @@ int main (int argc, char **argv)
             break;
         case 'b' :
             settings.backlog = atoi(optarg);
-            break;
-        case 'B':
-            if (!parse_binding_protocol(optarg)) {
-                mc_logger->log(EXTENSION_LOG_WARNING, NULL,
-                        "Invalid value for binding protocol: %s\n"
-                        " -- should be one of auto or ascii\n", optarg);
-                exit(EXIT_FAILURE);
-            }
             break;
         case 'I':
             unit = optarg[strlen(optarg)-1];
