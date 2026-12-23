@@ -505,43 +505,30 @@ static ENGINE_ERROR_CODE do_zset_elem_update(zset_meta_info *info,
     return ENGINE_SUCCESS;
 }
 
-static uint32_t do_zset_elem_delete(zset_meta_info *info, const int nummembers,
-                                    const field_t *mlist)
+static ENGINE_ERROR_CODE do_zset_elem_delete(zset_meta_info *info,
+                                             const char *member, const uint32_t nbytes)
 {
     bplus_meta *bplus = &info->bplus;
-    uint32_t delcnt = 0;
+    ENGINE_ERROR_CODE ret = ENGINE_ELEM_ENOENT;
     zset_delete_ctx delete_ctx = {info, false};
     size_t space_decreased = 0;
 
     if (bplus->root != NULL) {
-        if (nummembers == 0) {
-            uint32_t hdelcnt = htree_elem_delete_bulk(&info->htree, 0 /* all */,
-                                                      NULL, &space_decreased);
-            delcnt = bplus_elem_delete_bulk(bplus, true, NULL, NULL, 0, 0 /* all */,
-                                            &delete_ctx, NULL, &space_decreased);
-            assert(delcnt == hdelcnt);
-        } else {
-            for (int ii = 0; ii < nummembers; ii++) {
-                int hval = genhash_string_hash(mlist[ii].value, mlist[ii].length);
-                zset_elem_item *elem = (zset_elem_item *)htree_elem_delete(&info->htree, hval,
-                                                                           mlist[ii].value,
-                                                                           mlist[ii].length,
-                                                                           &space_decreased);
-                if (elem != NULL) {
-                    uint32_t deleted = bplus_elem_delete(bplus, elem->data, 0,
-                                                         mlist[ii].value, mlist[ii].length, NULL,
-                                                         &delete_ctx, NULL, &space_decreased);
-                    assert(deleted == 1);
-                    delcnt++;
-                }
+        int hval = genhash_string_hash(member, nbytes);
+        zset_elem_item *elem = (zset_elem_item *)htree_elem_delete(&info->htree, hval,
+                                                                   member, nbytes,
+                                                                   &space_decreased);
+        if (elem != NULL) {
+            uint32_t deleted = bplus_elem_delete(bplus, elem->data, 0, member, nbytes, NULL,
+                                                 &delete_ctx, NULL, &space_decreased);
+            assert(deleted == 1);
+            if (info->stotal > 0 && space_decreased > 0) { /* apply memory space */
+                do_coll_space_decr((coll_meta_info *)info, ITEM_TYPE_ZSET, space_decreased);
             }
-        }
-
-        if (info->stotal > 0 && space_decreased > 0) { /* apply memory space */
-            do_coll_space_decr((coll_meta_info *)info, ITEM_TYPE_ZSET, space_decreased);
+            ret = ENGINE_SUCCESS;
         }
     }
-    return delcnt;
+    return ret;
 }
 
 static uint32_t do_zset_elem_delete_by_score(zset_meta_info *info,
@@ -684,9 +671,8 @@ ENGINE_ERROR_CODE zset_elem_update(const char *key, const uint32_t nkey,
 }
 
 ENGINE_ERROR_CODE zset_elem_delete(const char *key, const uint32_t nkey,
-                                   const int nummembers, const field_t *mlist,
-                                   const bool drop_if_empty,
-                                   uint32_t *del_count, bool *dropped,
+                                   const char *member, const uint32_t nbytes,
+                                   const bool drop_if_empty, bool *dropped,
                                    const void *cookie)
 {
     hash_item *it;
@@ -700,15 +686,13 @@ ENGINE_ERROR_CODE zset_elem_delete(const char *key, const uint32_t nkey,
     ret = do_zset_item_find(key, nkey, DONT_UPDATE, &it);
     if (ret == ENGINE_SUCCESS) { /* it != NULL */
         zset_meta_info *info = (zset_meta_info *)item_get_meta(it);
-        *del_count = do_zset_elem_delete(info, nummembers, mlist);
-        if (*del_count > 0) {
+        ret = do_zset_elem_delete(info, member, nbytes);
+        if (ret == ENGINE_SUCCESS) {
             if (info->ccnt == 0 && drop_if_empty) {
                 assert(info->bplus.root == NULL && info->htree.root == NULL);
                 do_item_unlink(it, ITEM_UNLINK_NORMAL);
                 *dropped = true;
             }
-        } else {
-            ret = ENGINE_ELEM_ENOENT;
         }
         do_item_release(it);
     }
