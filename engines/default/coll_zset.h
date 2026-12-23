@@ -31,6 +31,8 @@ zset_elem_item *zset_elem_alloc(const uint32_t neflag, const uint32_t nbytes);
 
 void zset_elem_free(zset_elem_item *elem);
 
+void zset_elem_release(zset_elem_item **elem_array, const int elem_count);
+
 ENGINE_ERROR_CODE zset_elem_insert(const char *key, const uint32_t nkey,
                                    zset_elem_item *elem, const bool replace_if_exist,
                                    ENGINE_UPDATE_COND cond, item_attr *attrp,
@@ -43,9 +45,8 @@ ENGINE_ERROR_CODE zset_elem_update(const char *key, const uint32_t nkey,
                                    const void *cookie);
 
 ENGINE_ERROR_CODE zset_elem_delete(const char *key, const uint32_t nkey,
-                                   const int nummembers, const field_t *mlist,
-                                   const bool drop_if_empty,
-                                   uint32_t *del_count, bool *dropped,
+                                   const char *member, const uint32_t nbytes,
+                                   const bool drop_if_empty, bool *dropped,
                                    const void *cookie);
 
 ENGINE_ERROR_CODE zset_elem_delete_by_score(const char *key, const uint32_t nkey,
@@ -53,6 +54,61 @@ ENGINE_ERROR_CODE zset_elem_delete_by_score(const char *key, const uint32_t nkey
                                             const uint32_t req_count, const bool drop_if_empty,
                                             uint32_t *del_count, uint32_t *opcost, bool *dropped,
                                             const void *cookie);
+
+ENGINE_ERROR_CODE zset_elem_delete_by_rank(const char *key, const uint32_t nkey,
+                                           ENGINE_BTREE_ORDER order,
+                                           uint32_t from_rank, uint32_t to_rank,
+                                           const bool drop_if_empty,
+                                           uint32_t *del_count, bool *dropped,
+                                           const void *cookie);
+
+ENGINE_ERROR_CODE zset_elem_arithmetic(const char *key, const uint32_t nkey,
+                                       const char *member, const uint32_t nbytes,
+                                       const bool increment, const bool create,
+                                       const double delta, const uint64_t initial,
+                                       const eflag_t *eflagp,
+                                       uint64_t *result, const void *cookie);
+
+ENGINE_ERROR_CODE zset_elem_get(const char *key, const uint32_t nkey,
+                                const char *member, const uint32_t nbytes,
+                                const bool delete, const bool drop_if_empty,
+                                struct elems_result *eresult,
+                                const void *cookie);
+
+ENGINE_ERROR_CODE zset_elem_rank(const char *key, const uint32_t nkey,
+                                 const char *member, const uint32_t nbytes,
+                                 ENGINE_BTREE_ORDER order,
+                                 uint32_t *rank, uint64_t *score);
+
+ENGINE_ERROR_CODE zset_elem_count(const char *key, const uint32_t nkey,
+                                  const bkey_range *srange, const eflag_filter *efilter,
+                                  uint32_t *elem_count, uint32_t *opcost);
+
+ENGINE_ERROR_CODE zset_elem_get_by_score(const char *key, const uint32_t nkey,
+                                         const bkey_range *srange, const eflag_filter *efilter,
+                                         ENGINE_BTREE_ORDER order,
+                                         const uint32_t offset, const uint32_t req_count,
+                                         const bool delete, const bool drop_if_empty,
+                                         struct elems_result *eresult,
+                                         const void *cookie);
+
+ENGINE_ERROR_CODE zset_elem_get_by_rank(const char *key, const uint32_t nkey,
+                                        ENGINE_BTREE_ORDER order,
+                                        uint32_t from_rank, uint32_t to_rank,
+                                        const bool delete, const bool drop_if_empty,
+                                        struct elems_result *eresult,
+                                        const void *cookie);
+
+ENGINE_ERROR_CODE zset_elem_get_rand(const char *key, const uint32_t nkey,
+                                     const uint32_t count,
+                                     const bool delete, const bool drop_if_empty,
+                                     struct elems_result *eresult,
+                                     const void *cookie);
+
+uint32_t zset_elem_ntotal(zset_elem_item *elem);
+
+void zset_traverse_init(coll_meta_info *info, void *posi);
+uint32_t zset_traverse_next(void *posi, void **elem_array, uint32_t count);
 
 uint32_t zset_elem_delete_with_count(zset_meta_info *info, const uint32_t count);
 
