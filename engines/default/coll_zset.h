@@ -43,9 +43,8 @@ ENGINE_ERROR_CODE zset_elem_update(const char *key, const uint32_t nkey,
                                    const void *cookie);
 
 ENGINE_ERROR_CODE zset_elem_delete(const char *key, const uint32_t nkey,
-                                   const int nummembers, const field_t *mlist,
-                                   const bool drop_if_empty,
-                                   uint32_t *del_count, bool *dropped,
+                                   const char *member, const uint32_t nbytes,
+                                   const bool drop_if_empty, bool *dropped,
                                    const void *cookie);
 
 ENGINE_ERROR_CODE zset_elem_delete_by_score(const char *key, const uint32_t nkey,
