@@ -38,7 +38,7 @@ ENGINE_ERROR_CODE zset_elem_insert(const char *key, const uint32_t nkey,
 
 ENGINE_ERROR_CODE zset_elem_update(const char *key, const uint32_t nkey,
                                    const char *member, const uint32_t nbytes,
-                                   const uint64_t *score,
+                                   const double *score,
                                    ENGINE_UPDATE_COND cond, const eflag_update *eupdate,
                                    const void *cookie);
 
@@ -49,7 +49,7 @@ ENGINE_ERROR_CODE zset_elem_delete(const char *key, const uint32_t nkey,
                                    const void *cookie);
 
 ENGINE_ERROR_CODE zset_elem_delete_by_score(const char *key, const uint32_t nkey,
-                                            const bkey_range *srange, const eflag_filter *efilter,
+                                            const score_range *srange, const eflag_filter *efilter,
                                             const uint32_t req_count, const bool drop_if_empty,
                                             uint32_t *del_count, uint32_t *opcost, bool *dropped,
                                             const void *cookie);
