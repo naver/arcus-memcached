@@ -344,6 +344,12 @@ extern "C" {
         uint8_t to_nbkey;
     } bkey_range;
 
+    /* score_range structure */
+    typedef struct {
+        double from_score;
+        double to_score;
+    } score_range;
+
     /* eflag_filter structure */
     typedef struct {
         unsigned char bitwval[MAX_EFLAG_LENG];

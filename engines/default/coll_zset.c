@@ -204,17 +204,26 @@ static void do_zset_elem_free(zset_elem_item *elem)
     do_item_mem_free(elem, ntotal);
 }
 
-static int do_zset_score_range_type(const bkey_range *srange)
+static void do_zset_make_bkey_range(const score_range *srange, bkey_range *bkrange)
 {
-    if (srange->to_nbkey == BKEY_NULL) {
-        return BKEY_RANGE_TYPE_SIN;
-    } else {
-        int comp = BKEY_COMP(srange->from_bkey, srange->from_nbkey,
-                             srange->to_bkey,   srange->to_nbkey);
-        if (comp == 0)      return BKEY_RANGE_TYPE_SIN; /* single score */
-        else if (comp < 0)  return BKEY_RANGE_TYPE_ASC; /* ascending */
-        else                return BKEY_RANGE_TYPE_DSC; /* descending */
-    }
+    uint64_t from_score, to_score;
+
+    from_score = mc_double_to_u64key(srange->from_score);
+    to_score = mc_double_to_u64key(srange->to_score);
+
+    memcpy(bkrange->from_bkey, &from_score, sizeof(uint64_t));
+    memcpy(bkrange->to_bkey, &to_score, sizeof(uint64_t));
+    bkrange->from_nbkey = 0;
+    bkrange->to_nbkey = 0;
+}
+
+static int do_zset_bkey_range_type(const bkey_range *bkrange)
+{
+    int comp = BKEY_COMP(bkrange->from_bkey, bkrange->from_nbkey,
+                         bkrange->to_bkey,   bkrange->to_nbkey);
+    if (comp == 0)      return BKEY_RANGE_TYPE_SIN; /* single score */
+    else if (comp < 0)  return BKEY_RANGE_TYPE_ASC; /* ascending */
+    else                return BKEY_RANGE_TYPE_DSC; /* descending */
 }
 
 static void zset_elem_delete_post(bplus_elem_item *elem, void *arg)
@@ -545,7 +554,7 @@ static uint32_t do_zset_elem_delete(zset_meta_info *info, const int nummembers,
 }
 
 static uint32_t do_zset_elem_delete_by_score(zset_meta_info *info,
-                                             const int srtype, const bkey_range *srange,
+                                             const int bkrtype, const bkey_range *bkrange,
                                              const eflag_filter *efilter, const uint32_t count,
                                              uint32_t *opcost)
 {
@@ -554,7 +563,7 @@ static uint32_t do_zset_elem_delete_by_score(zset_meta_info *info,
     size_t space_decreased = 0;
 
     /* hash tree delete is done in delete_post */
-    delcnt = bplus_elem_delete_bulk(&info->bplus, (srtype != BKEY_RANGE_TYPE_DSC), srange,
+    delcnt = bplus_elem_delete_bulk(&info->bplus, (bkrtype != BKEY_RANGE_TYPE_DSC), bkrange,
                                     efilter, 0, count, &delete_ctx, opcost, &space_decreased);
     if (info->stotal > 0 && space_decreased > 0) { /* apply memory space */
         do_coll_space_decr((coll_meta_info *)info, ITEM_TYPE_ZSET, space_decreased);
@@ -654,16 +663,23 @@ ENGINE_ERROR_CODE zset_elem_insert(const char *key, const uint32_t nkey,
 
 ENGINE_ERROR_CODE zset_elem_update(const char *key, const uint32_t nkey,
                                    const char *member, const uint32_t nbytes,
-                                   const uint64_t *score,
+                                   const double *score,
                                    ENGINE_UPDATE_COND cond, const eflag_update *eupdate,
                                    const void *cookie)
 {
     hash_item *it;
     ENGINE_ERROR_CODE ret;
+    uint64_t u64score;
+    uint64_t *u64scorep = NULL;
     PERSISTENCE_ACTION_BEGIN(cookie, UPD_ZSET_ELEM_INSERT);
 
     assert(score != NULL || eupdate != NULL);
     assert(score != NULL || cond == UPDATE_COND_NONE);
+
+    if (score != NULL) {
+        u64score = mc_double_to_u64key(*score);
+        u64scorep = &u64score;
+    }
 
     LOCK_CACHE();
     ret = do_zset_item_find(key, nkey, DONT_UPDATE, &it);
@@ -673,7 +689,7 @@ ENGINE_ERROR_CODE zset_elem_update(const char *key, const uint32_t nkey,
             if (info->ccnt == 0) {
                 ret = ENGINE_ELEM_ENOENT; break;
             }
-            ret = do_zset_elem_update(info, member, nbytes, score, cond, eupdate);
+            ret = do_zset_elem_update(info, member, nbytes, u64scorep, cond, eupdate);
         } while(0);
         do_item_release(it);
     }
@@ -719,14 +735,17 @@ ENGINE_ERROR_CODE zset_elem_delete(const char *key, const uint32_t nkey,
 }
 
 ENGINE_ERROR_CODE zset_elem_delete_by_score(const char *key, const uint32_t nkey,
-                                            const bkey_range *srange, const eflag_filter *efilter,
+                                            const score_range *srange, const eflag_filter *efilter,
                                             const uint32_t req_count, const bool drop_if_empty,
                                             uint32_t *del_count, uint32_t *opcost, bool *dropped,
                                             const void *cookie)
 {
     hash_item *it;
     ENGINE_ERROR_CODE ret;
-    int srtype = do_zset_score_range_type(srange);
+    bkey_range bkrange;
+    int bkrtype;
+    do_zset_make_bkey_range(srange, &bkrange);
+    bkrtype = do_zset_bkey_range_type(&bkrange);
     PERSISTENCE_ACTION_BEGIN(cookie, (drop_if_empty ? UPD_ZSET_ELEM_DELETE_DROP
                                                     : UPD_ZSET_ELEM_DELETE));
 
@@ -740,7 +759,7 @@ ENGINE_ERROR_CODE zset_elem_delete_by_score(const char *key, const uint32_t nkey
             if (info->ccnt == 0) {
                 ret = ENGINE_ELEM_ENOENT; break;
             }
-            *del_count = do_zset_elem_delete_by_score(info, srtype, srange, efilter,
+            *del_count = do_zset_elem_delete_by_score(info, bkrtype, &bkrange, efilter,
                                                       req_count, opcost);
             if (*del_count > 0) {
                 if (info->ccnt == 0 && drop_if_empty) {
