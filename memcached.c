@@ -8586,7 +8586,7 @@ static inline void process_mget_command(conn *c, token_t *tokens, const size_t n
 
     if ((! safe_strtoul(tokens[COMMAND_TOKEN+1].value, &lenkeys)) ||
         (! safe_strtoul(tokens[COMMAND_TOKEN+2].value, &numkeys)) ||
-        (lenkeys > (UINT_MAX-2)) || (lenkeys == 0) || (numkeys == 0)) {
+        (lenkeys > (INT_MAX-2)) || (lenkeys == 0) || (numkeys == 0)) {
         print_invalid_command(c, tokens, ntokens);
         out_string(c, "CLIENT_ERROR bad command line format");
         return;
@@ -12501,7 +12501,7 @@ static void process_mop_command(conn *c, token_t *tokens, const size_t ntokens)
 
         if ((! safe_strtoul(tokens[MOP_KEY_TOKEN+1].value, &lenfields)) ||
             (! safe_strtoul(tokens[MOP_KEY_TOKEN+2].value, &numfields)) ||
-            (lenfields > (UINT_MAX-2)) ||
+            (lenfields > (INT_MAX-2)) ||
             ((lenfields == 0 || numfields == 0) && lenfields != numfields)) {
             print_invalid_command(c, tokens, ntokens);
             out_string(c, "CLIENT_ERROR bad command line format");
@@ -12563,7 +12563,7 @@ static void process_mop_command(conn *c, token_t *tokens, const size_t ntokens)
 
         if ((! safe_strtoul(tokens[MOP_KEY_TOKEN+1].value, &lenfields)) ||
             (! safe_strtoul(tokens[MOP_KEY_TOKEN+2].value, &numfields)) ||
-            (lenfields > (UINT_MAX-2)) ||
+            (lenfields > (INT_MAX-2)) ||
             ((lenfields == 0 || numfields == 0) && lenfields != numfields)) {
             print_invalid_command(c, tokens, ntokens);
             out_string(c, "CLIENT_ERROR bad command line format");
@@ -13043,7 +13043,7 @@ static void process_bop_command(conn *c, token_t *tokens, const size_t ntokens)
 
         if ((! safe_strtoul(tokens[BOP_KEY_TOKEN].value, &lenkeys)) ||
             (! safe_strtoul(tokens[BOP_KEY_TOKEN+1].value, &numkeys)) ||
-            (lenkeys > (UINT_MAX-2)) || (lenkeys == 0) || (numkeys == 0)) {
+            (lenkeys > (INT_MAX-2)) || (lenkeys == 0) || (numkeys == 0)) {
             print_invalid_command(c, tokens, ntokens);
             out_string(c, "CLIENT_ERROR bad command line format");
             return;
