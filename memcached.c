@@ -12207,10 +12207,11 @@ static inline int get_efilter_from_tokens(token_t *tokens, const int ntokens, ef
             efilter->compvcnt = 0;
             ptr = strtok_r(tokens[token_count+1].value, ",", &saveptr);
             while (ptr != NULL) {
-                length = get_eflag_from_str(ptr, &efilter->compval[efilter->compvcnt*efilter->ncompval]);
-                if (++efilter->compvcnt > MAX_EFLAG_COMPARE_COUNT) {
+                if (efilter->compvcnt >= MAX_EFLAG_COMPARE_COUNT) {
                     return -1;
                 }
+                length = get_eflag_from_str(ptr, &efilter->compval[efilter->compvcnt*efilter->ncompval]);
+                efilter->compvcnt++;
                 if (efilter->compvcnt == 1) {
                     if (length < 0 || (offset+length) > MAX_EFLAG_LENG)
                         return -1;
