@@ -1449,7 +1449,11 @@ uint32_t zset_elem_delete_with_count(zset_meta_info *info, const uint32_t count)
     // cache_lock is held by caller.
     if (bplus->root != NULL) {
         zset_delete_ctx delete_ctx = {info, true};
-        /* hash tree delete is done in delete_post */
+        if (count == 0 || count >= info->ccnt) { /* delete all */
+            /* delete all elements in the hash tree at once */
+            (void)htree_elem_delete_bulk(&info->htree, 0 /* all */, NULL, &space_decreased);
+            delete_ctx.htree_delete = false;
+        } /* else, hash tree delete is done in delete_post */
         delcnt = bplus_elem_delete_bulk(bplus, true, NULL, NULL, 0, count,
                                         &delete_ctx, NULL, &space_decreased);
         if (info->stotal > 0 && space_decreased > 0) { /* apply memory space */
