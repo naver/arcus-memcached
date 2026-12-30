@@ -512,7 +512,6 @@ int assoc_scan_direct(const char *cursor, int req_count, hash_item **item_array,
         hash_item *next = assocp->roottable[tabidx].hashtable[bucket];
         while (next != NULL) {
             if (next->nkey > 0) { /* Not placeholder item */
-                item_array[item_count++] = next; /* user cache item */
                 if (item_count >= array_size) {
                     /* Never comes here. If not, @array_size is too small and it's wrong.
                      * This function doesn't set bucket refcount and link placeholder,
@@ -520,6 +519,7 @@ int assoc_scan_direct(const char *cursor, int req_count, hash_item **item_array,
                      */
                     break; /* just skip to scan simply (or do realloc) */
                 }
+                item_array[item_count++] = next; /* user cache item */
             }
             next = next->h_next;
         }
