@@ -1320,7 +1320,7 @@ default_prefixscan(const char cursor[], const uint32_t count, const char *patter
     struct timeval begin, end, diff;
 
     gettimeofday(&begin, NULL);
-    while (iter_total < count) {
+    while (iter_total < count && scan_total < count) {
         iter_count = (count-scan_total) < SCAN_ITER_COUNT
                    ? (count-scan_total) : SCAN_ITER_COUNT;
         scan_count = prefix_scan_direct(cursor, iter_count,
@@ -1381,7 +1381,7 @@ default_keyscan(const char cursor[], const uint32_t count, const char *pattern,
     struct timeval begin, end, diff;
 
     gettimeofday(&begin, NULL);
-    while (iter_total < count) {
+    while (iter_total < count && scan_total < count) {
         iter_count = (count-scan_total) < SCAN_ITER_COUNT
                    ? (count-scan_total) : SCAN_ITER_COUNT;
         scan_count = item_scan_direct(cursor, type, iter_count,
