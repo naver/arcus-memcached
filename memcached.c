@@ -4223,7 +4223,8 @@ static void process_ascii_sasl_auth(conn *c, token_t *tokens, const size_t ntoke
         c->sasl_mech[0] = '\0';
     }
 
-    if (! safe_strtoul(tokens[read_ntokens++].value, &c->sasl_auth_data_len)) {
+    if (! safe_strtoul(tokens[read_ntokens++].value, &c->sasl_auth_data_len) ||
+        c->sasl_auth_data_len > (INT_MAX-2)) {
         out_string(c, "CLIENT_ERROR bad command line format");
         return;
     }
