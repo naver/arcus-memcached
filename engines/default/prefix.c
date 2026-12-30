@@ -746,6 +746,9 @@ static int _prefix_scan_direct(const char *cursor, int req_count, void **item_ar
         prefix_t *pt = prefxp->hashtable[bucket];
         while (pt) {
             if (!pt->internal && !_prefix_isempty(pt)) {
+                if (item_count >= item_arrsz) {
+                    break;
+                }
                 item_array[item_count++] = pt;
                 PREFIX_REFCOUNT_INCR(pt);
             }
