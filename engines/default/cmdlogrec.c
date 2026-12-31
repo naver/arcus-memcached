@@ -29,7 +29,7 @@
 /* persistence meta data */
 #define PERSISTENCE_ENGINE_NAME   "ARCUS-DEFAULT_ENGINE"
 #define PERSISTENCE_MAJOR_VERSION 1
-#define PERSISTENCE_MINOR_VERSION 0 /* backward compatibility */
+#define PERSISTENCE_MINOR_VERSION 1 /* backward compatibility */
 //#define DEBUG_PERSISTENCE_DISK_FORMAT_PRINT
 
 #define EXPIRED_REL_EXPTIME(exptime) ((exptime) == 1)
